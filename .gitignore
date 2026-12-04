@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / Vite
+node_modules/
+dist/
+
+# Secrets: copy backend/.env.example to backend/.env, never commit .env
+.env
+.env.local
+
+# OS and editors
+.DS_Store
+Thumbs.db

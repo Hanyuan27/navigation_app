@@ -1,0 +1,38 @@
+{
+  "building": "F",
+  "building_name": "Design-doc demo graph",
+  "floor": 12,
+  "elevation": 0,
+  "note": "FICTIONAL floor from the design doc's A* demo (section 4). Used only by tests to reproduce the doc's results table. Units: meters.",
+  "outline": [[-2, -9], [38, -9], [38, 13], [-2, 13]],
+  "rooms": [
+    {"id": "F1201", "name": "Room F1201", "type": "classroom", "x": 28, "y": 6.5, "width": 8, "depth": 6, "entrance": "F1201"},
+    {"id": "F1202", "name": "Room F1202", "type": "classroom", "x": 17, "y": 6.5, "width": 8, "depth": 6, "entrance": "F1202"},
+    {"id": "F1203", "name": "Room F1203", "type": "classroom", "x": 6, "y": 6.5, "width": 8, "depth": 6, "entrance": "F1203"}
+  ],
+  "nodes": [
+    {"id": "S", "x": 0, "y": 0, "type": "junction", "label": "start (lobby)"},
+    {"id": "A", "x": 10, "y": 0, "type": "junction"},
+    {"id": "B", "x": 21, "y": 0, "type": "junction"},
+    {"id": "C", "x": 32, "y": 0, "type": "junction"},
+    {"id": "D", "x": 10, "y": -6.5, "type": "junction"},
+    {"id": "E", "x": 21, "y": -6.5, "type": "junction"},
+    {"id": "F", "x": 32, "y": -6.5, "type": "junction"},
+    {"id": "F1201", "x": 32, "y": 6.5, "type": "door", "room": "F1201"},
+    {"id": "F1202", "x": 21, "y": 6.5, "type": "door", "room": "F1202"},
+    {"id": "F1203", "x": 10, "y": 6.5, "type": "door", "room": "F1203"}
+  ],
+  "edges": [
+    {"from": "S", "to": "A", "distance": 10, "accessible": true},
+    {"from": "A", "to": "B", "distance": 11, "accessible": true},
+    {"from": "B", "to": "C", "distance": 11, "accessible": true},
+    {"from": "A", "to": "D", "distance": 6.5, "accessible": true},
+    {"from": "D", "to": "E", "distance": 11, "accessible": true},
+    {"from": "E", "to": "F", "distance": 11, "accessible": true},
+    {"from": "B", "to": "E", "distance": 6.5, "accessible": true},
+    {"from": "F", "to": "C", "distance": 6.5, "accessible": true},
+    {"from": "C", "to": "F1201", "distance": 6.5, "accessible": true},
+    {"from": "B", "to": "F1202", "distance": 6.5, "accessible": true},
+    {"from": "A", "to": "F1203", "distance": 6.5, "accessible": true}
+  ]
+}

@@ -1,0 +1,9 @@
+fastapi>=0.165
+uvicorn[standard]>=0.55
+pydantic>=2.14
+anthropic>=2.17
+# fastapi 0.165's built-in telemetry calls get_logger() positionally, which
+# opentelemetry-api 1.46 no longer accepts (TypeError on every request).
+opentelemetry-api>=1.40,<1.46
+pytest>=8
+httpx>=0.28
