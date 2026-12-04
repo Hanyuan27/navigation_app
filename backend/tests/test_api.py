@@ -1,9 +1,8 @@
-"""HTTP API (OpenAI disabled by conftest)."""
+"""HTTP API (no OpenAI key: conftest)."""
 
 import base64
 import importlib
 import json
-from dataclasses import replace
 
 import httpx
 import pytest
@@ -21,7 +20,7 @@ def client():
 def test_health(client):
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
-    assert body["agent"]["mode"] == "offline"
+    assert body["agent"]["available"] is False and "OPENAI_API_KEY" in body["agent"]["reason"]
     assert body["floors"] == [11, 12]
     assert body["rooms"] == 20
     assert body["data_errors"] == 0
@@ -35,6 +34,14 @@ def test_building_is_the_single_geometry_source(client):
     assert all(e["from"] and e["to"] for e in floor12["edges"])
     assert {e["kind"] for e in body["links"]} == {"stairs", "elevator"}
     assert "qr_prefix" not in body
+
+
+def test_building_lists_the_campus_buildings(client):
+    campus = {b["id"]: b for b in client.get("/api/building").json()["campus"]["buildings"]}
+    assert campus["F"]["name"] == "Fiterman Hall" and campus["F"]["room_prefixes"] == ["F"]
+    assert campus["F"]["mapped_floors"] == [11, 12] and len(campus["F"]["outline"]) >= 3
+    assert campus["MAIN"]["room_prefixes"] == ["N", "S"] and campus["MAIN"]["mapped_floors"] == []
+    assert campus["MAIN"]["radius_m"] > 0
 
 
 def test_route(client):
@@ -64,15 +71,32 @@ def test_rooms_and_search(client):
 def test_locate(client):
     body = client.post("/api/locate", json={"text": "F12O5"}).json()
     assert body["status"] == "exact" and body["candidates"][0]["node"] == "F1205-D"
+    assert (body["building"], body["floor"]) == ("F", 12)
     mismatch = client.post("/api/locate", json={"text": "F1205", "floor_hint": 11}).json()
     assert mismatch["status"] == "floor_mismatch"
+
+
+@pytest.mark.parametrize(
+    ("payload", "status", "building", "floor"),
+    [
+        ({"text": "S410"}, "unmapped", "MAIN", 4),
+        ({"text": "n751"}, "unmapped", "MAIN", 7),
+        ({"text": "F730A"}, "unmapped", "F", 7),
+        ({"text": "1205", "building_hint": "F"}, "exact", "F", 12),
+        ({"text": "410", "building_hint": "MAIN"}, "unmapped", "MAIN", 4),
+        ({"text": "1205"}, "not_found", None, None),
+    ],
+)
+def test_locate_finds_building_and_floor_from_the_room_number(client, payload, status, building, floor):
+    body = client.post("/api/locate", json=payload).json()
+    assert (body["status"], body["building"], body["floor"]) == (status, building, floor)
 
 
 def test_locate_image_needs_openai(client):
     image = base64.b64encode(b"\xff\xd8\xff fake jpeg").decode()
     res = client.post("/api/locate/image", json={"image_base64": image})
     assert res.status_code == 503
-    assert "Type the number" in res.json()["detail"]
+    assert "Type the room number" in res.json()["detail"]
     assert client.post("/api/locate/image", json={"image_base64": "not base64!"}).status_code == 422
     assert client.post("/api/locate/scene", json={"image_base64": image}).status_code == 503
 
@@ -80,7 +104,7 @@ def test_locate_image_needs_openai(client):
 def test_openai_reads_door_sign_without_confirming_the_start(client, monkeypatch):
     main = importlib.import_module("app.main")
     monkeypatch.setenv("OPENAI_API_KEY", "test-credential")
-    llm = LLM(replace(main.settings, agent_mode="openai"))
+    llm = LLM(main.settings)
     monkeypatch.setattr(main, "llm", llm)
 
     def mock_post(url, *, headers, json, timeout):
@@ -95,24 +119,25 @@ def test_openai_reads_door_sign_without_confirming_the_start(client, monkeypatch
                 "type": "message",
                 "content": [{
                     "type": "output_text",
-                    "text": '{"room_number":"F1205","other_text":"","confidence":"high"}',
+                    "text": '{"room_number":"1205","other_text":"","confidence":"high"}',
                 }],
             }],
         })
 
     monkeypatch.setattr(httpx, "post", mock_post)
     image = base64.b64encode(b"mock jpeg").decode()
-    res = client.post("/api/locate/image", json={"image_base64": image})
+    res = client.post("/api/locate/image", json={"image_base64": image, "building_hint": "F"})
     assert res.status_code == 200
     body = res.json()
     assert body["needs_confirmation"] is True and body["candidates"][0]["node"] == "F1205-D"
+    assert (body["building"], body["floor"]) == ("F", 12)
     assert body["reading"]["confidence"] == "high"
 
 
 def _mock_scene(monkeypatch, clues, addresses=()):
     main = importlib.import_module("app.main")
     monkeypatch.setenv("OPENAI_API_KEY", "test-credential")
-    llm = LLM(replace(main.settings, agent_mode="openai"))
+    llm = LLM(main.settings)
     monkeypatch.setattr(main, "llm", llm)
     requests = []
     responses = iter([(clues, []), *addresses])
@@ -168,10 +193,7 @@ def test_scene_photo_resolves_outdoor_address_only_with_citation(client, monkeyp
         assert "123 Example Street" in body["observations"]
 
 
-def test_agent_offline(client):
+def test_agent_needs_openai(client):
     res = client.post("/api/agent", json={"message": "take me to the computer lab", "current_location": "F1205"})
-    body = res.json()
-    assert res.status_code == 200
-    assert body["mode"] == "offline"
-    assert body["route"]["goal_room"] == "F1207"
-    assert [t["tool"] for t in body["trace"]][-2:] == ["calculate_route", "validate_route"]
+    assert res.status_code == 503
+    assert "type the nearest room number" in res.json()["detail"]

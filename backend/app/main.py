@@ -10,12 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .agent import AgentContext, ChatTurn, run_agent
+from .campus import load_campus
 from .config import FRONTEND_DIST, load_settings
 from .llm import LLM, LLMUnavailable
 from .localization.scene import locate_scene
 from .localization.signs import find_rooms, locate
 from .localization.vision import read_door_sign
-from .navigation.checks import check_graph
+from .navigation.checks import check_campus, check_graph
 from .navigation.graph import load_graph
 from .navigation.planner import RouteError, blocked_set, plan_route
 from .schemas import (
@@ -43,13 +44,17 @@ from .schemas import (
 
 settings = load_settings()
 graph = load_graph(settings.data_dir)
-data_issues = check_graph(graph)
+campus = load_campus(settings.campus_file)
+data_issues = check_graph(graph) + check_campus(graph, campus)
 llm = LLM(settings)
 
 app = FastAPI(
     title="CUNY IndoorNav API",
-    version="0.2.0",
-    description="Indoor campus navigation: A* routing, door-sign localization and a tool-calling AI agent.",
+    version="0.3.0",
+    description=(
+        "Indoor campus navigation: the nearest room number (typed or photographed) gives the building "
+        "and floor, A* gives the route, and a tool-calling OpenAI agent answers questions."
+    ),
 )
 app.add_middleware(
     CORSMiddleware,
@@ -64,7 +69,7 @@ def health() -> HealthOut:
     return HealthOut(
         status="ok",
         agent=AgentStatus(
-            mode="openai" if llm.available else "offline",
+            available=llm.available,
             model=llm.model if llm.available else None,
             reason=llm.disabled_reason,
         ),
@@ -77,8 +82,8 @@ def health() -> HealthOut:
 
 @app.get("/api/building", response_model=BuildingOut)
 def building() -> BuildingOut:
-    """Every floor's rooms, nodes and edges: the single source for the 3D and 2D views."""
-    return building_out(graph)
+    """Every floor's rooms, nodes and edges (the single source for the 3D and 2D views) and the campus buildings."""
+    return building_out(graph, campus)
 
 
 @app.get("/api/rooms", response_model=list[RoomOut])
@@ -102,8 +107,8 @@ def route(req: RouteRequest) -> RoutePlanOut:
 
 @app.post("/api/locate", response_model=LocateOut)
 def locate_text(req: LocateRequest) -> LocateOut:
-    """Door-sign text or landmark -> candidate positions to confirm."""
-    return locate_out(locate(graph, req.text, req.floor_hint))
+    """Nearest room number (or a landmark) -> building, floor and candidate positions to confirm."""
+    return locate_out(locate(graph, req.text, req.floor_hint, req.building_hint, campus))
 
 
 def _check_photo(req: PhotoRequest) -> None:
@@ -113,7 +118,7 @@ def _check_photo(req: PhotoRequest) -> None:
         raise HTTPException(422, "image_base64 is not valid base64") from None
     if not llm.available:
         raise HTTPException(
-            503, f"Reading photos needs OpenAI ({llm.disabled_reason}). Type the number on the sign or pick a landmark."
+            503, f"Reading photos needs OpenAI ({llm.disabled_reason}). Type the room number on the nearest door instead."
         )
 
 
@@ -129,10 +134,10 @@ def locate_image(req: ImageLocateRequest) -> LocateOut:
         raise HTTPException(503, f"Could not read the sign: {exc}. Type the number on the sign instead.") from None
 
     if not reading.room_number:
-        result = locate(graph, "", req.floor_hint)
-        result.message = "No room number was readable in the photo. Try again closer, or type the number."
+        result = locate(graph, "", req.floor_hint, req.building_hint, campus)
+        result.message = "No room number was readable in the photo. Try again closer to the sign, or type the number."
         return locate_out(result, reading)
-    result = locate(graph, reading.room_number, req.floor_hint)
+    result = locate(graph, reading.room_number, req.floor_hint, req.building_hint, campus)
     if reading.confidence == "low":
         result.message += " (The photo was hard to read; please double-check.)"
     return locate_out(result, reading)
@@ -147,7 +152,7 @@ def locate_scene_photo(req: PhotoRequest) -> SceneLocateOut:
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     except LLMUnavailable as exc:
-        raise HTTPException(503, f"Could not locate the photo: {exc}. Try a door sign or pick a landmark.") from None
+        raise HTTPException(503, f"Could not locate the photo: {exc}. Type the room number on the nearest door instead.") from None
 
 
 @app.post("/api/agent", response_model=AgentOut)
@@ -158,9 +163,17 @@ def agent(req: AgentRequest) -> AgentOut:
         current_location=req.current_location,
         accessible=req.accessible,
         blocked=blocked_set(req.blocked_edges),
+        campus=campus,
+        building=req.building,
     )
     history = [ChatTurn(t.role, t.text) for t in req.history]
-    return agent_out(run_agent(llm, ctx, req.message, history))
+    try:
+        reply = run_agent(llm, ctx, req.message, history)
+    except LLMUnavailable as exc:
+        raise HTTPException(
+            503, f"The assistant needs OpenAI ({exc}). You can still type the nearest room number and pick a destination."
+        ) from None
+    return agent_out(reply)
 
 
 # Serve the built frontend (npm run build) so one process can run the demo.

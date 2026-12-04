@@ -59,9 +59,28 @@ export interface Floor {
   edges: MapEdge[];
 }
 
+/** A campus building from data/campus.json. Coordinates are [latitude, longitude]. */
+export interface CampusBuilding {
+  id: string;
+  name: string;
+  address: string;
+  room_prefixes: string[]; // room-number letters, e.g. ["N", "S"]
+  example_room: string;
+  center: [number, number];
+  outline: [number, number][]; // footprint polygon; may be empty (then radius_m)
+  radius_m: number;
+  mapped_floors: number[]; // floors on the indoor map
+}
+
+export interface Campus {
+  name: string;
+  buildings: CampusBuilding[];
+}
+
 export interface Building {
   floors: Floor[];
   links: MapEdge[];
+  campus: Campus;
 }
 
 // ----- routing -----
@@ -131,7 +150,15 @@ export interface SignReading {
   confidence: string;
 }
 
-export type LocateStatus = "exact" | "ambiguous" | "not_found" | "floor_mismatch" | "unknown_building" | "empty" | "address";
+// unmapped: a real campus room on a floor (or in a building) that is not on the indoor map yet.
+export type LocateStatus =
+  | "exact"
+  | "ambiguous"
+  | "not_found"
+  | "floor_mismatch"
+  | "unmapped"
+  | "unknown_building"
+  | "empty";
 
 export interface LocateResult {
   status: LocateStatus;
@@ -140,17 +167,9 @@ export interface LocateResult {
   normalized: string | null;
   candidates: Candidate[];
   needs_confirmation: boolean;
+  building: string | null; // campus building id the room number belongs to
+  floor: number | null; // floor of that room number, also when it is not mapped
   reading: SignReading | null;
-}
-
-export interface SceneLocateResult extends LocateResult {
-  candidates: (Candidate & { building: string; x: number; y: number })[];
-  observations: string[];
-  address: {
-    place: string;
-    address: string;
-    sources: { url: string; title: string }[];
-  } | null;
 }
 
 export interface RoomMatch {
@@ -169,6 +188,7 @@ export interface AgentRequest {
   message: string;
   history: ChatTurn[];
   current_location: string | null;
+  building: string | null;
   accessible: boolean;
   blocked_edges: EdgePair[];
 }
@@ -181,7 +201,6 @@ export interface TraceEntry {
 }
 
 export interface AgentResponse {
-  mode: "openai" | "offline";
   reply: string;
   notice: string | null;
   route: RoutePlan | null;
@@ -193,7 +212,7 @@ export interface AgentResponse {
 
 export interface Health {
   status: string;
-  agent: { mode: "openai" | "offline"; model: string | null; reason: string | null };
+  agent: { available: boolean; model: string | null; reason: string | null };
   floors: number[];
   rooms: number;
   data_errors: number;

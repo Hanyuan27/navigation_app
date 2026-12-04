@@ -11,6 +11,7 @@ import math
 from collections import deque
 from dataclasses import dataclass
 
+from ..campus import Campus
 from .astar import astar
 from .graph import Graph
 
@@ -93,4 +94,21 @@ def check_graph(graph: Graph) -> list[Issue]:
                 if astar(graph, hub.entrance, room.entrance, accessible=True) is None:
                     warning(f"room {room.id}: no step-free route from {hub.id}")
 
+    return issues
+
+
+def check_campus(graph: Graph, campus: Campus) -> list[Issue]:
+    """Floors and rooms must agree with data/campus.json: the room-number prefix is
+    how a typed or photographed number finds its building and floor."""
+    if not campus.buildings:
+        return [Issue("warning", "no campus.json: room numbers are matched by prefix only")]
+    issues: list[Issue] = []
+    for floor in graph.floors:
+        if campus.by_id(floor.building) is None:
+            issues.append(Issue("error", f"{floor.source}: building {floor.building} is not in campus.json"))
+    for room in graph.rooms.values():
+        owner = campus.for_prefix(room.id)
+        if owner is None or owner.id != room.building:
+            expected = owner.name if owner else "no campus building"
+            issues.append(Issue("error", f"room {room.id}: its prefix belongs to {expected}, but it is in building {room.building}"))
     return issues

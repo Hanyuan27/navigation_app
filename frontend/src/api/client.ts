@@ -8,7 +8,6 @@ import type {
   RoomMatch,
   RoutePlan,
   RouteRequest,
-  SceneLocateResult,
 } from "../types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -39,11 +38,10 @@ export const api = {
   rooms: () => request<Room[]>("/rooms"),
   searchRooms: (q: string) => request<RoomMatch[]>(`/rooms/search?q=${encodeURIComponent(q)}`),
   route: (body: RouteRequest) => post<RoutePlan>("/route", body),
-  locate: (text: string, floorHint: number | null = null) =>
-    post<LocateResult>("/locate", { text, floor_hint: floorHint }),
-  locateImage: (imageBase64: string, mediaType: string, floorHint: number | null = null) =>
-    post<LocateResult>("/locate/image", { image_base64: imageBase64, media_type: mediaType, floor_hint: floorHint }),
-  locateScene: (imageBase64: string) =>
-    post<SceneLocateResult>("/locate/scene", { image_base64: imageBase64, media_type: "image/jpeg" }),
+  // buildingHint: the campus building the user chose; completes a number typed without its letter.
+  locate: (text: string, buildingHint: string | null = null) =>
+    post<LocateResult>("/locate", { text, building_hint: buildingHint }),
+  locateImage: (imageBase64: string, mediaType: string, buildingHint: string | null = null) =>
+    post<LocateResult>("/locate/image", { image_base64: imageBase64, media_type: mediaType, building_hint: buildingHint }),
   agent: (body: AgentRequest) => post<AgentResponse>("/agent", body),
 };

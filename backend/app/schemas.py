@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .agent import AgentReply
+from .campus import Campus
 from .localization.scene import SceneAddress, SceneLocation
 from .localization.signs import LocateResult
 from .localization.vision import SignReading
@@ -77,9 +78,27 @@ class FloorOut(BaseModel):
     edges: list[EdgeOut]
 
 
+class CampusBuildingOut(BaseModel):
+    id: str
+    name: str
+    address: str
+    room_prefixes: list[str] = Field(description="Room-number letters of this building, e.g. ['N', 'S']")
+    example_room: str
+    center: tuple[float, float] = Field(description="[latitude, longitude]")
+    outline: list[tuple[float, float]] = Field(description="Footprint as [latitude, longitude] points; may be empty")
+    radius_m: float = Field(description="Approximate footprint radius when there is no outline")
+    mapped_floors: list[int] = Field(description="Floors of this building on the indoor map")
+
+
+class CampusOut(BaseModel):
+    name: str
+    buildings: list[CampusBuildingOut]
+
+
 class BuildingOut(BaseModel):
     floors: list[FloorOut]
     links: list[EdgeOut] = Field(description="Edges between floors (stairs, elevators)")
+    campus: CampusOut = Field(description="Campus buildings: names, room prefixes and geographic footprints")
 
 
 # ----- routing ----------------------------------------------------------------
@@ -135,8 +154,11 @@ class RoutePlanOut(BaseModel):
 
 # ----- localization ------------------------------------------------------------
 class LocateRequest(BaseModel):
-    text: str = Field(description="Door-sign text or landmark", examples=["F1205"])
+    text: str = Field(description="Room number on the nearest door, or a landmark", examples=["F1205"])
     floor_hint: int | None = Field(default=None, description="Floor the user says they are on")
+    building_hint: str | None = Field(
+        default=None, max_length=20, description="Campus building the user chose; completes numbers typed without a letter"
+    )
 
 
 class PhotoRequest(BaseModel):
@@ -146,6 +168,7 @@ class PhotoRequest(BaseModel):
 
 class ImageLocateRequest(PhotoRequest):
     floor_hint: int | None = None
+    building_hint: str | None = Field(default=None, max_length=20)
 
 
 class CandidateOut(BaseModel):
@@ -170,6 +193,8 @@ class LocateOut(BaseModel):
     normalized: str | None
     candidates: list[CandidateOut]
     needs_confirmation: bool
+    building: str | None = Field(default=None, description="Campus building id the room number belongs to")
+    floor: int | None = Field(default=None, description="Floor the room number is on (also when it is not mapped)")
     reading: SignReadingOut | None = None
 
 
@@ -201,6 +226,7 @@ class AgentRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1000, examples=["Get me to F1201 without stairs"])
     history: list[ChatTurnIn] = Field(default_factory=list, max_length=20)
     current_location: str | None = Field(default=None, description="Location the user confirmed")
+    building: str | None = Field(default=None, max_length=20, description="Campus building the user chose")
     accessible: bool = False
     blocked_edges: list[EdgePair] = Field(default_factory=list)
 
@@ -213,7 +239,6 @@ class TraceOut(BaseModel):
 
 
 class AgentOut(BaseModel):
-    mode: Literal["openai", "offline"]
     reply: str
     notice: str | None
     route: RoutePlanOut | None
@@ -224,9 +249,9 @@ class AgentOut(BaseModel):
 
 
 class AgentStatus(BaseModel):
-    mode: Literal["openai", "offline"]
+    available: bool = Field(description="OpenAI is configured: door-sign photos and the assistant work")
     model: str | None
-    reason: str | None
+    reason: str | None = Field(description="Why OpenAI is unavailable, if it is")
 
 
 class HealthOut(BaseModel):
@@ -260,7 +285,21 @@ def edge_out(edge: Edge) -> EdgeOut:
     )
 
 
-def building_out(graph: Graph) -> BuildingOut:
+def campus_out(graph: Graph, campus: Campus) -> CampusOut:
+    return CampusOut(
+        name=campus.name,
+        buildings=[
+            CampusBuildingOut(
+                id=b.id, name=b.name, address=b.address, room_prefixes=list(b.room_prefixes),
+                example_room=b.example_room, center=b.center, outline=list(b.outline), radius_m=b.radius_m,
+                mapped_floors=sorted({f.floor for f in graph.floors if f.building == b.id}),
+            )
+            for b in campus.buildings
+        ],
+    )
+
+
+def building_out(graph: Graph, campus: Campus) -> BuildingOut:
     floors = []
     for floor in graph.floors:
         data = floor.data
@@ -287,7 +326,7 @@ def building_out(graph: Graph) -> BuildingOut:
             )
         )
     links = [edge_out(e) for e in graph.edges if graph.nodes[e.a].floor != graph.nodes[e.b].floor]
-    return BuildingOut(floors=floors, links=links)
+    return BuildingOut(floors=floors, links=links, campus=campus_out(graph, campus))
 
 
 def plan_out(plan: RoutePlan) -> RoutePlanOut:
@@ -326,6 +365,8 @@ def locate_out(result: LocateResult, reading: SignReading | None = None) -> Loca
             for c in result.candidates
         ],
         needs_confirmation=result.needs_confirmation,
+        building=result.building,
+        floor=result.floor,
         reading=SignReadingOut(**reading.__dict__) if reading else None,
     )
 
@@ -348,7 +389,6 @@ def scene_locate_out(graph: Graph, scene: SceneLocation) -> SceneLocateOut:
 
 def agent_out(reply: AgentReply) -> AgentOut:
     return AgentOut(
-        mode=reply.mode,  # type: ignore[arg-type]
         reply=reply.reply,
         notice=reply.notice,
         route=plan_out(reply.plan) if reply.plan else None,

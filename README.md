@@ -1,34 +1,34 @@
 # CUNY IndoorNav
 
-CUNY IndoorNav is an indoor wayfinding prototype for new students and campus visitors. Confirm a nearby landmark, choose a classroom, and follow a route on a 2D floor plan or an interactive 3D model.
+CUNY IndoorNav is an indoor wayfinding prototype for new students and campus visitors at BMCC. Pick your building, give the room number on the nearest door, choose where to go, and follow a route on 2D floor plans or an interactive 3D model.
 
-> **Demo map** · Building F is fictional. The app shows 20 rooms on floors 11 and 12 to demonstrate routing and elevator transfers. It should only be used to explore the prototype.
+> **Demo map** · The indoor floors are fictional, not the real BMCC layout. Fiterman Hall floors 11 and 12 (20 rooms) are mapped to demonstrate routing and elevator transfers. The Main Building is recognized from its room numbers but has no indoor map yet. Use the app only to explore the prototype.
 
 ## See how it works
 
-### 1. Confirm your starting point
+### 1. Pick your building
 
-Select **Device location** and click **Use my location** to see your approximate geographic position and accuracy. The coordinates stay in the browser. Use HTTPS or localhost to allow the browser to request location permission.
+Select **Use my location** and the app works out whether you are at Fiterman Hall or the Main Building. When the location is too rough to tell, or you are off campus, it suggests a building and you tap the right one. The coordinates stay in the browser and only choose the building. Location needs HTTPS or localhost.
 
-![Browser location and accuracy using simulated coordinates](docs/images/device-location.png)
+### 2. Give the nearest room number
 
-The fictional floor plans have no geographic coordinates. To start an indoor route, select **Door sign** to type or photograph a nearby sign, or choose a room or landmark from the list or map. Confirm the matched room and floor before routing.
+Type the number on the nearest door sign, or photograph the sign. The letter gives the building (F for Fiterman Hall, N or S for the Main Building) and the digits before the last two give the floor: F1112 is Fiterman Hall, floor 11, and S410 is the Main Building, floor 4. A number typed without its letter uses the building from step 1. Confirm the match before routing.
 
-![Location confirmation for room F1112 on floor 11 after entering the door number](docs/images/confirm-location.png)
+<img src="docs/images/building-and-room.png" width="400" alt="Fiterman Hall chosen from the device location, and room F1112 matched to floor 11 and waiting for confirmation">
 
-With OpenAI configured, **Scene photo** accepts a wider photo of your surroundings. Include a room number, street sign, or distinctive public landmark. Matching indoor landmarks show the building, floor, and map coordinates in meters. When a photo points to a public venue or street address, the app looks for a sourced address and links to the evidence. An address describes the place in the photo and may differ from where you are standing.
+A room on a floor that is not mapped yet, such as S410, still shows its building and floor, with a note that routes are available on Fiterman Hall floors 11 and 12. Reading photos needs OpenAI (see [Turn on photos and the assistant](#turn-on-photos-and-the-assistant)); typing the number always works.
 
-### 2. Plan a step-free route
+### 3. Plan a step-free route
 
-Try going from **F1112** on floor 11 to **F1207**, the computer lab on floor 12. Turn on **Step-free route** and select **2D plan**. The blue line follows the route on each floor. The instructions identify the elevator, the destination floor, and landmarks along the way.
+Try going from **F1112** on floor 11 to **F1207**, the computer lab on floor 12. Turn on **Step-free route** and select **2D plan**. The blue line follows the route on each floor. The steps name the elevator, the destination floor, and rooms to check along the way.
 
-![Two floor plans and turn-by-turn instructions for a 52-meter elevator route from F1112 to F1207](docs/images/step-free-route-2d.png)
+![Two floor plans and turn-by-turn steps for a 52-meter elevator route from F1112 to F1207](docs/images/step-free-route-2d.png)
 
-You can mark a corridor closed on the 2D plan to see the route recalculate. Use **I'm lost, update location** to confirm a new starting point. **Read aloud** plays the steps when browser speech is available.
+Tap a corridor on the 2D plan to mark it closed and the route goes around it. **I'm lost** takes you back to step 2 to give a new room number. **Read aloud** plays the steps when browser speech is available.
 
-### 3. View the same route in 3D
+### 4. View the same route in 3D
 
-Select **3D** to see how the floors connect. Drag to rotate the building, zoom in, or select a single floor to inspect it. Both views draw from the same floor data and route.
+Select **3D** to see how the floors connect. Drag to rotate the building, scroll to zoom, or select a single floor. Both views draw from the same floor data and route.
 
 ![Interactive 3D view of the same route showing the two demo floors and their elevator connection](docs/images/step-free-route-3d.png)
 
@@ -41,22 +41,21 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 python -m venv backend/.venv
 .\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-$env:NAV_AGENT_MODE = 'offline'
 .\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
 Open [the local app](http://127.0.0.1:8000/) or [the interactive API docs](http://127.0.0.1:8000/docs). For frontend development with hot reload, run `npm --prefix frontend run dev` with the backend still running, then open [the Vite dev server](http://localhost:5173/).
 
-### Use the assistant
+### Turn on photos and the assistant
 
-The offline assistant understands common requests such as “Take me to the computer lab without stairs.” Offline mode runs the rules on the local backend, so the app still needs to reach that backend.
+Door-sign photos and the assistant use OpenAI. Copy [the example configuration](backend/.env.example) to `backend/.env`, set `OPENAI_API_KEY`, and restart the backend. Without a key both stay off and the app says so; typed room numbers, routes, and both map views keep working.
 
-To enable OpenAI for more flexible requests and photo localization, copy [the example configuration](backend/.env.example) to `backend/.env`, set `OPENAI_API_KEY`, and start the backend with `NAV_AGENT_MODE=auto`. If you ran the local commands above in the same PowerShell session, set `$env:NAV_AGENT_MODE = 'auto'` before restarting. Typed door signs and manual location selection remain available in either mode.
+The assistant answers requests such as "Take me to the computer lab without stairs." It only chooses which map tools to call. Every route still comes from the A* planner and is checked before it is shown.
 
 ## How it works
 
-- **Map data.** The [floor JSON files](data/floors/) describe rooms, corridor nodes, stairs, elevators, and the connections between them. React renders SVG floor plans and a Three.js model from this data.
+- **Map data.** The [floor JSON files](data/floors/) describe rooms, corridor nodes, stairs, elevators, and the connections between them. React renders SVG floor plans and a Three.js model from this data. The [campus file](data/campus.json) lists the buildings with their room-number letters and footprints.
+- **Location.** The browser compares the device location with the building footprints to choose a building. The indoor position comes only from the room number you confirm, typed or read from a door-sign photo.
 - **Routing.** FastAPI runs A* to minimize estimated travel time, including elevator waits. The planner applies closures and step-free preferences, then builds turn-by-turn steps from the route.
-- **Location.** Door signs and landmark names match indoor map points. The browser provides approximate device location separately.
 
-Run the backend checks from `backend/` with `.\.venv\Scripts\python.exe -m pytest` and `.\.venv\Scripts\python.exe scripts/validate_floors.py`. The [project design notes](docs/CUNY_IndoorNav.md) explain the original scope and routing examples.
+Run the backend checks from `backend/` with `.\.venv\Scripts\python.exe -m pytest` and `.\.venv\Scripts\python.exe scripts/validate_floors.py`. The [project design notes](docs/CUNY_IndoorNav.md) explain the scope and routing examples.

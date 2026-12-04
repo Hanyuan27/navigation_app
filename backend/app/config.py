@@ -12,9 +12,8 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 PROJECT_ROOT = BACKEND_DIR.parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "floors"
+DEFAULT_CAMPUS_FILE = PROJECT_ROOT / "data" / "campus.json"
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
-
-AGENT_MODES = ("auto", "openai", "offline")
 
 
 def _load_dotenv(path: Path) -> None:
@@ -34,25 +33,19 @@ def _load_dotenv(path: Path) -> None:
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
-    agent_mode: str
     model: str
     cors_origins: tuple[str, ...]
+    campus_file: Path = DEFAULT_CAMPUS_FILE
 
 
 def load_settings() -> Settings:
     _load_dotenv(BACKEND_DIR / ".env")
-
-    agent_mode = os.environ.get("NAV_AGENT_MODE", "auto").strip().lower()
-    if agent_mode not in AGENT_MODES:
-        raise ValueError(f"NAV_AGENT_MODE must be one of {AGENT_MODES}, got {agent_mode!r}")
-
-
     origins = os.environ.get(
         "NAV_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     )
     return Settings(
         data_dir=Path(os.environ.get("NAV_DATA_DIR", str(DEFAULT_DATA_DIR))),
-        agent_mode=agent_mode,
         model=os.environ.get("NAV_OPENAI_MODEL", "gpt-5.4-mini").strip(),
         cors_origins=tuple(o.strip() for o in origins.split(",") if o.strip()),
+        campus_file=Path(os.environ.get("NAV_CAMPUS_FILE", str(DEFAULT_CAMPUS_FILE))),
     )

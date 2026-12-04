@@ -1,7 +1,10 @@
-"""The navigation agent: tools, offline rules and the OpenAI tool loop
-(driven by a scripted fake client, so no network is used)."""
+"""The navigation agent: tools and the OpenAI tool loop (driven by a scripted
+fake client, so no network is used). There is no offline agent: without
+OpenAI, run_agent raises and the API answers 503."""
 
 import json
+
+import pytest
 
 from app.agent import AgentContext, run_agent
 from app.agent.tools import NavigationTools
@@ -11,12 +14,8 @@ from app.llm import LLM, LLMUnavailable
 F12_EAST_CORRIDOR = frozenset({"F12-C6", "F12-C7"})
 
 
-def settings(mode: str) -> Settings:
-    return Settings(data_dir=None, agent_mode=mode, model="gpt-5.4-mini", cors_origins=())  # type: ignore[arg-type]
-
-
-def offline_llm() -> LLM:
-    return LLM(settings("offline"))
+def settings() -> Settings:
+    return Settings(data_dir=None, model="gpt-5.4-mini", cors_origins=())  # type: ignore[arg-type]
 
 
 # ----- tools -----------------------------------------------------------------
@@ -49,60 +48,20 @@ def test_execute_rejects_bad_input(graph):
     assert tools.execute("teleport", {})[1] is True
 
 
-# ----- offline agent ---------------------------------------------------------------
-def test_offline_start_and_goal_in_one_message(graph):
-    reply = run_agent(offline_llm(), AgentContext(graph), "I'm at F1205, take me to F1201", [])
-    assert reply.mode == "offline"
-    assert reply.plan is not None and reply.plan.path[0] == "F1205-D" and reply.plan.goal_room == "F1201"
-    assert [t.tool for t in reply.trace] == ["locate_user", "find_room", "calculate_route", "validate_route"]
+# ----- locate_user: building and floor from the room number ---------------------
+def test_locate_user_reports_building_and_floor(graph, campus):
+    tools = NavigationTools(AgentContext(graph, campus=campus))
+    mapped = tools.locate_user("F1205")
+    assert (mapped["status"], mapped["building"], mapped["floor"]) == ("exact", "F", 12)
+    main_building = tools.locate_user("S410")
+    assert (main_building["status"], main_building["building"], main_building["floor"]) == ("unmapped", "MAIN", 4)
+    assert main_building["candidates"] == []
 
 
-def test_offline_name_and_step_free_request(graph):
-    ctx = AgentContext(graph, current_location="F1112")
-    reply = run_agent(offline_llm(), ctx, "get me to the computer lab without stairs", [])
-    assert reply.plan is not None
-    assert reply.plan.goal_room == "F1207"
-    assert reply.plan.accessible and reply.plan.validation.uses_elevator
-
-
-def test_offline_picks_the_nearest_restroom(graph):
-    reply = run_agent(offline_llm(), AgentContext(graph, current_location="F1101"), "where is the bathroom?", [])
-    assert reply.plan is not None and reply.plan.goal_room == "F1106"
-
-
-def test_offline_asks_for_location(graph):
-    reply = run_agent(offline_llm(), AgentContext(graph), "take me to F1201", [])
-    assert reply.plan is None
-    assert reply.goal_room == "F1201"
-    assert "Where are you" in reply.reply
-
-
-def test_offline_wrong_sign_and_wrong_floor(graph):
-    wrong_sign = run_agent(offline_llm(), AgentContext(graph), "I'm at F1209, take me to F1201", [])
-    assert wrong_sign.plan is None and wrong_sign.location is not None
-    assert wrong_sign.location.status == "not_found"
-
-    wrong_floor = run_agent(offline_llm(), AgentContext(graph), "I'm at F1205 on floor 11, go to F1201", [])
-    assert wrong_floor.plan is None and wrong_floor.location.status == "floor_mismatch"
-
-
-def test_offline_unknown_destination(graph):
-    reply = run_agent(offline_llm(), AgentContext(graph, current_location="F1205"), "take me to F1299", [])
-    assert reply.plan is None
-    assert "F1299" in reply.reply
-
-
-def test_offline_reports_no_step_free_route(graph):
-    ctx = AgentContext(graph, current_location="F1205", accessible=True, blocked={F12_EAST_CORRIDOR})
-    reply = run_agent(offline_llm(), ctx, "take me to F1207", [])
-    assert reply.plan is None
-    assert "No step-free route" in reply.reply
-
-
-def test_offline_landmark_start(graph):
-    reply = run_agent(offline_llm(), AgentContext(graph), "I'm at the elevator on floor 11, take me to F1207", [])
-    assert reply.plan is not None and reply.plan.start == "F11-ELEV"
-    assert not reply.plan.accessible  # being at the elevator is not a step-free request
+def test_locate_user_completes_a_bare_number_from_the_chosen_building(graph, campus):
+    tools = NavigationTools(AgentContext(graph, campus=campus, building="F"))
+    result = tools.locate_user("1205")
+    assert result["status"] == "exact" and result["candidates"][0]["room"] == "F1205"
 
 
 # ----- OpenAI Responses API tool loop (scripted, no network) -------------------
@@ -116,7 +75,7 @@ def answer(text, kind="output_text"):
 
 class ScriptedLLM(LLM):
     def __init__(self, responses):
-        super().__init__(settings("openai"))
+        super().__init__(settings())
         self.disabled_reason = None
         self.responses = iter(responses)
         self.requests = []
@@ -129,7 +88,7 @@ class ScriptedLLM(LLM):
         return item
 
 
-def test_openai_loop_returns_the_selected_validated_route(graph):
+def test_openai_loop_returns_the_selected_validated_route(graph, campus):
     path = ["F1205-D", "F12-C6", "F12-C7", "F1207-D"]
     llm = ScriptedLLM([
         [call("t1", "find_room", {"query": "computer lab"})],
@@ -138,25 +97,31 @@ def test_openai_loop_returns_the_selected_validated_route(graph):
         [call("t4", "validate_route", {"path": path, "accessible": False})],
         [answer("Head along the corridor to F1207.")],
     ])
-    reply = run_agent(llm, AgentContext(graph, current_location="F1205"), "computer lab please", [])
+    ctx = AgentContext(graph, current_location="F1205", campus=campus, building="F")
+    reply = run_agent(llm, ctx, "computer lab please", [])
 
-    assert reply.mode == "openai"
     assert reply.plan is not None and reply.plan.path == path
     assert reply.reply == "Head along the corridor to F1207."
     first = llm.requests[0]
     assert first["tools"][0]["type"] == "function" and first["tools"][0]["strict"]
     assert "Current location: F1205" in first["input"][-1]["content"]
+    assert "Building the user chose: Fiterman Hall" in first["input"][-1]["content"]
     second = llm.requests[1]["input"]
     assert second[-2]["type"] == "function_call"
     assert second[-1]["type"] == "function_call_output" and second[-1]["call_id"] == "t1"
 
 
-def test_openai_failure_falls_back_to_offline_rules(graph):
-    llm = ScriptedLLM([LLMUnavailable("Could not reach OpenAI")])
-    reply = run_agent(llm, AgentContext(graph), "I'm at F1205, take me to F1201", [])
-    assert reply.mode == "offline"
-    assert reply.plan is not None
-    assert "OpenAI unavailable" in (reply.notice or "")
+def test_without_openai_the_agent_raises(graph):
+    llm = LLM(settings())  # conftest leaves OPENAI_API_KEY empty
+    assert not llm.available
+    with pytest.raises(LLMUnavailable, match="OPENAI_API_KEY"):
+        run_agent(llm, AgentContext(graph), "I'm at F1205, take me to F1201", [])
+
+
+def test_openai_failure_is_not_hidden(graph):
+    llm = ScriptedLLM([LLMUnavailable("could not reach OpenAI")])
+    with pytest.raises(LLMUnavailable, match="could not reach OpenAI"):
+        run_agent(llm, AgentContext(graph), "I'm at F1205, take me to F1201", [])
 
 
 def test_openai_refusal_does_not_publish_a_candidate_route(graph):
@@ -165,4 +130,4 @@ def test_openai_refusal_does_not_publish_a_candidate_route(graph):
         [answer("Cannot help", kind="refusal")],
     ])
     reply = run_agent(llm, AgentContext(graph), "Something off-topic.", [])
-    assert reply.mode == "openai" and reply.plan is None
+    assert reply.plan is None and reply.reply.startswith("Sorry")

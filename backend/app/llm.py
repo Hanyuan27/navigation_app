@@ -20,11 +20,7 @@ class LLM:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-        self.disabled_reason: str | None = None
-        if settings.agent_mode == "offline":
-            self.disabled_reason = "NAV_AGENT_MODE is offline"
-        elif not self._api_key:
-            self.disabled_reason = "set OPENAI_API_KEY in backend/.env"
+        self.disabled_reason: str | None = None if self._api_key else "set OPENAI_API_KEY in backend/.env"
 
     @property
     def available(self) -> bool:

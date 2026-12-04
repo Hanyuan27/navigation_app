@@ -4,12 +4,28 @@ import json
 
 import pytest
 
-from app.navigation.checks import check_graph
+from app.campus import Campus, CampusBuilding, CampusDataError, load_campus
+from app.navigation.checks import check_campus, check_graph
 from app.navigation.graph import FloorDataError, load_graph
 
 
-def test_shipped_data_has_no_problems(graph):
+def test_shipped_data_has_no_problems(graph, campus):
     assert check_graph(graph) == []
+    assert check_campus(graph, campus) == []
+
+
+def test_campus_check_catches_a_room_in_the_wrong_building(graph):
+    other = CampusBuilding("F", "Fiterman Hall", "", ("G",), "G100", (40.7, -74.0), radius_m=50)
+    issues = check_campus(graph, Campus("test", (other,)))
+    assert any("F1205" in i.message and i.level == "error" for i in issues)
+
+
+def test_campus_file_rejects_shared_prefixes(tmp_path):
+    building = {"name": "A", "room_prefixes": ["F"], "center": [40.7, -74.0], "radius_m": 50}
+    path = tmp_path / "campus.json"
+    path.write_text(json.dumps({"buildings": [{"id": "A", **building}, {"id": "B", **building}]}), encoding="utf-8")
+    with pytest.raises(CampusDataError, match="already used"):
+        load_campus(path)
 
 
 def test_hackathon_scope_two_floors_10_to_20_rooms(graph):
