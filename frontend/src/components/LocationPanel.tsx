@@ -2,12 +2,11 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { Building, Candidate, Health, LocateResult } from "../types";
 import { capitalize, type LocationSource, type PendingLocation, type StartLocation } from "../appTypes";
-import { decodeQr, photoToJpegBase64 } from "../lib/media";
+import { photoToJpegBase64 } from "../lib/media";
 
-// Step 1: find out where the user is (design doc section 5). Every method ends
-// with the user confirming a spot; nothing is assumed from GPS.
+// Device coordinates are geographic. Indoor routes start at a confirmed map landmark.
 
-type Tab = "sign" | "qr" | "pick";
+type Tab = "device" | "scene" | "sign" | "pick";
 
 interface Props {
   building: Building;
@@ -16,27 +15,30 @@ interface Props {
   pending: PendingLocation | null;
   onPending: (pending: PendingLocation | null) => void;
   onConfirm: (candidate: Candidate, source: LocationSource) => void;
-  onShowQr: () => void;
 }
 
 const SOURCE_TEXT: Record<LocationSource, string> = {
   sign: "door sign",
   photo: "sign photo",
-  qr: "QR code",
+  scene: "scene photo",
   pick: "your pick",
   map: "the map",
   agent: "the assistant",
 };
 
-export default function LocationPanel({ building, health, start, pending, onPending, onConfirm, onShowQr }: Props) {
-  const [tab, setTab] = useState<Tab>("sign");
+export default function LocationPanel({ building, health, start, pending, onPending, onConfirm }: Props) {
+  const [tab, setTab] = useState<Tab>("device");
   const [text, setText] = useState("");
   const [floorHint, setFloorHint] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [devicePosition, setDevicePosition] = useState<GeolocationCoordinates | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
 
-  const claude = health?.agent.mode === "claude";
+  const openAIAvailable = health?.agent.mode === "openai";
+  const sceneResult = pending && "observations" in pending.result ? pending.result : null;
   const hint = floorHint ? Number(floorHint) : null;
   const floors = building.floors.map((f) => f.floor);
 
@@ -73,19 +75,43 @@ export default function LocationPanel({ building, health, start, pending, onPend
   const readSignPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const file = takeFile(e);
     if (!file) return;
-    void run("Reading the sign with Claude…", "photo", async () =>
+    void run("Reading the sign with OpenAI…", "photo", async () =>
       api.locateImage(await photoToJpegBase64(file), "image/jpeg", hint),
     );
   };
 
-  const scanQr = (e: ChangeEvent<HTMLInputElement>) => {
+  const readScenePhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const file = takeFile(e);
-    if (!file) return;
-    void run("Looking for a QR code…", "qr", async () => {
-      const payload = await decodeQr(file);
-      if (!payload) throw new Error("No QR code found in that photo. Move closer and try again, or type the door number.");
-      return api.locate(payload);
-    });
+    if (file) {
+      void run("Looking for visible location clues…", "scene", async () =>
+        api.locateScene(await photoToJpegBase64(file, 2048)),
+      );
+    }
+  };
+
+  const locateDevice = () => {
+    setDeviceError(null);
+    setDevicePosition(null);
+    if (!window.isSecureContext || !navigator.geolocation) {
+      setDeviceError("Device location needs a supported browser on HTTPS or localhost. Use a door sign or pick a landmark.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setDevicePosition(coords);
+        setLocating(false);
+      },
+      ({ code }) => {
+        setDeviceError(
+          code === 1 ? "Location permission is blocked. Allow it in browser settings or pick a landmark."
+            : code === 3 ? "Location took too long. Try again or pick a landmark."
+              : "Your device could not determine its location. Try again or pick a landmark.",
+        );
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
+    );
   };
 
   const pick = (value: string) => {
@@ -124,9 +150,28 @@ export default function LocationPanel({ building, health, start, pending, onPend
       {pending && (
         <div className={`locate-result status-${pending.result.status}`} role="status">
           <p>{pending.result.message}</p>
+          {sceneResult && sceneResult.observations.length > 0 && (
+            <p className="small muted">Visible clues · {sceneResult.observations.join(" · ")}</p>
+          )}
+          {sceneResult?.address && (
+            <div className="notice">
+              {sceneResult.address.place && <strong>{sceneResult.address.place}</strong>}
+              <p>
+                {sceneResult.address.address}
+                {sceneResult.address.sources.map((source, i) => (
+                  <span key={source.url}>
+                    {" "}
+                    <a href={source.url} target="_blank" rel="noreferrer" aria-label={source.title}>
+                      [{i + 1}]
+                    </a>
+                  </span>
+                ))}
+              </p>
+            </div>
+          )}
           {pending.result.reading && (
             <p className="small muted">
-              Claude read “{pending.result.reading.room_number || "?"}”
+              OpenAI read “{pending.result.reading.room_number || "?"}”
               {pending.result.reading.other_text && ` (${pending.result.reading.other_text})`} ·{" "}
               {pending.result.reading.confidence} confidence
             </p>
@@ -137,21 +182,25 @@ export default function LocationPanel({ building, health, start, pending, onPend
                 {pending.result.status === "exact" ? "Is this where you are?" : "Tap the spot where you are:"}
               </p>
               <div className="candidate-list">
-                {pending.result.candidates.map((c) => (
-                  <button key={c.node} type="button" className="candidate" onClick={() => confirm(c, pending.source)}>
-                    <span className="candidate-label">
-                      {pending.result.status === "exact" ? `Yes, I'm at ${c.label}` : capitalize(c.label)}
-                    </span>
-                    <span className="candidate-meta">
-                      floor {c.floor} · {c.reason}
-                    </span>
-                  </button>
-                ))}
+                {pending.result.candidates.map((c) => {
+                  const point = sceneResult?.candidates.find((match) => match.node === c.node);
+                  return (
+                    <button key={c.node} type="button" className="candidate" onClick={() => confirm(c, pending.source)}>
+                      <span className="candidate-label">
+                        {pending.result.status === "exact" ? `Yes, I'm at ${c.label}` : capitalize(c.label)}
+                      </span>
+                      <span className="candidate-meta">
+                        {point && `Building ${point.building} · `}floor {c.floor} · {c.reason}
+                        {point && ` · Map x ${point.x.toFixed(1)} m, y ${point.y.toFixed(1)} m`}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </>
           )}
           <button type="button" className="link" onClick={() => onPending(null)}>
-            {pending.result.candidates.length ? "None of these, try again" : "Try again"}
+            {pending.result.candidates.length ? "None of these, try again" : sceneResult?.address ? "Done" : "Try again"}
           </button>
         </div>
       )}
@@ -161,8 +210,9 @@ export default function LocationPanel({ building, health, start, pending, onPend
           <div className="tabs" role="tablist" aria-label="How to find your location">
             {(
               [
+                ["device", "Device location"],
+                ["scene", "Scene photo"],
                 ["sign", "Door sign"],
-                ["qr", "QR code"],
                 ["pick", "Pick on list"],
               ] as const
             ).map(([id, label]) => (
@@ -178,6 +228,51 @@ export default function LocationPanel({ building, health, start, pending, onPend
               </button>
             ))}
           </div>
+
+          {tab === "device" && (
+            <div role="tabpanel" className="tab-body">
+              <p className="small muted">
+                Check your approximate geographic position. The demo floor plans have no geographic coordinates, so use
+                a door sign or pick a landmark to start an indoor route.
+              </p>
+              <button id="device-location-button" type="button" onClick={locateDevice} disabled={locating}>
+                {locating ? "Getting your location…" : "Use my location"}
+              </button>
+              {devicePosition && (
+                <div className="notice" role="status">
+                  <strong>Approximate device location</strong>
+                  <p className="small">
+                    {devicePosition.latitude.toFixed(5)}°, {devicePosition.longitude.toFixed(5)}°
+                    {" · Accuracy ±"}{Math.max(1, Math.ceil(devicePosition.accuracy))} m
+                  </p>
+                </div>
+              )}
+              {deviceError && <p className="notice error" role="alert">{deviceError}</p>}
+            </div>
+          )}
+
+          {tab === "scene" && (
+            <div role="tabpanel" className="tab-body">
+              <p className="small muted">
+                Include a room number, street address, or named landmark. OpenAI looks for a map match or a possible
+                address. The selected photo is sent to OpenAI.
+              </p>
+              <label className={`button${openAIAvailable ? "" : " disabled"}`} aria-disabled={!openAIAvailable}>
+                Take or upload a scene photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="visually-hidden"
+                  disabled={!openAIAvailable || busy !== null}
+                  onChange={readScenePhoto}
+                />
+              </label>
+              {!openAIAvailable && (
+                <p className="small muted">Scene photos need OpenAI. You can still type a door number or pick a landmark.</p>
+              )}
+            </div>
+          )}
 
           {tab === "sign" && (
             <div role="tabpanel" className="tab-body">
@@ -204,34 +299,16 @@ export default function LocationPanel({ building, health, start, pending, onPend
                 </button>
               </form>
               <div className="row">
-                <label className={`button secondary${claude ? "" : " disabled"}`} aria-disabled={!claude}>
+                <label className={`button secondary${openAIAvailable ? "" : " disabled"}`} aria-disabled={!openAIAvailable}>
                   Take a photo of the sign
-                  <input type="file" accept="image/*" capture="environment" className="visually-hidden" disabled={!claude || busy !== null} onChange={readSignPhoto} />
+                  <input type="file" accept="image/*" capture="environment" className="visually-hidden" disabled={!openAIAvailable || busy !== null} onChange={readSignPhoto} />
                 </label>
               </div>
               <p className="small muted">
-                {claude
-                  ? "Claude reads the room number from the photo; you confirm the result."
-                  : "Photo reading needs Claude (set ANTHROPIC_API_KEY on the server). Typing the number works offline."}
+                {openAIAvailable
+                  ? "The photo is sent to OpenAI to read the room number. You confirm the result."
+                  : "Photo reading needs OpenAI. You can still type the room number."}
               </p>
-            </div>
-          )}
-
-          {tab === "qr" && (
-            <div role="tabpanel" className="tab-body">
-              <p className="small muted">
-                Scan the QR sticker beside a door. Your phone's camera app can open its link directly, or take a photo of
-                it here.
-              </p>
-              <div className="row">
-                <label className="button">
-                  Scan a QR photo
-                  <input type="file" accept="image/*" capture="environment" className="visually-hidden" disabled={busy !== null} onChange={scanQr} />
-                </label>
-                <button type="button" className="link" onClick={onShowQr}>
-                  Print QR stickers
-                </button>
-              </div>
             </div>
           )}
 

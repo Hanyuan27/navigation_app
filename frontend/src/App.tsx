@@ -12,7 +12,6 @@ import RoutePanel from "./components/RoutePanel";
 
 // three.js is large: load the 3D view on demand so the panels appear at once.
 const BuildingScene = lazy(() => import("./components/BuildingScene"));
-const QrSheet = lazy(() => import("./components/QrSheet"));
 
 type View = "3d" | "2d";
 
@@ -51,7 +50,6 @@ export default function App() {
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [agentBusy, setAgentBusy] = useState(false);
-  const [showQr, setShowQr] = useState(false);
   // Wide screens show the route beside the map; narrower ones as step 3 in the sidebar.
   const wide = useMediaQuery("(min-width: 1280px)");
 
@@ -64,18 +62,6 @@ export default function App() {
       })
       .catch((err: Error) => setLoadError(err.message));
   }, []);
-
-  // A scanned QR sticker opens /?at=<id>: propose that spot, the user confirms.
-  useEffect(() => {
-    if (!building) return;
-    const at = new URLSearchParams(window.location.search).get("at");
-    if (!at) return;
-    window.history.replaceState(null, "", window.location.pathname);
-    api
-      .locate(`${building.qr_prefix}${at}`)
-      .then((result) => setPending({ result, source: "qr" }))
-      .catch(() => {});
-  }, [building]);
 
   const nodes = useMemo(() => (building ? nodeIndex(building) : new Map<string, MapNode>()), [building]);
   const rooms = useMemo(() => new Map((building?.floors ?? []).flatMap((f) => f.rooms.map((r) => [r.id, r] as const))), [building]);
@@ -122,13 +108,14 @@ export default function App() {
     );
   }, []);
 
-  const closeQr = useCallback(() => setShowQr(false), []);
-
   const handleLost = () => {
     setStart(null);
     setPending(null);
     document.getElementById("where")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    window.setTimeout(() => document.getElementById("sign-input")?.focus(), 350);
+    window.setTimeout(() => {
+      const locationControl = document.querySelector<HTMLElement>("#where .tab-body :is(button, input, select)");
+      locationControl?.focus();
+    }, 350);
   };
 
   // ----- assistant -----
@@ -241,7 +228,6 @@ export default function App() {
               pending={pending}
               onPending={setPending}
               onConfirm={confirmLocation}
-              onShowQr={() => setShowQr(true)}
             />
           </section>
 
@@ -398,11 +384,6 @@ export default function App() {
         </main>
       </div>
 
-      {showQr && (
-        <Suspense fallback={null}>
-          <QrSheet building={building} onClose={closeQr} />
-        </Suspense>
-      )}
     </>
   );
 }

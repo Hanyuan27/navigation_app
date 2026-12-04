@@ -123,7 +123,7 @@ export default function RoutePanel({ route, error, loading, onLost, variant }: P
               </button>
             )}
             <button type="button" className="secondary" onClick={onLost}>
-              I'm lost, rescan
+              I'm lost, update location
             </button>
           </div>
 

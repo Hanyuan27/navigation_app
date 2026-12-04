@@ -1,6 +1,6 @@
 import os
 
-# Tests never call the Claude API (set before app.main is imported).
+# Tests never call the OpenAI API (set before app.main is imported).
 os.environ["NAV_AGENT_MODE"] = "offline"
 
 from pathlib import Path  # noqa: E402

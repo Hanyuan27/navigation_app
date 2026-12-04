@@ -8,9 +8,15 @@ CUNY IndoorNav is an indoor wayfinding prototype for new students and campus vis
 
 ### 1. Confirm your starting point
 
-Enter a door number, choose a known location from the list or map, or scan a QR sticker. A QR link opens the app with a suggested location. Check the room and floor before confirming.
+Select **Device location** and click **Use my location** to see your approximate geographic position and accuracy. The coordinates stay in the browser. Use HTTPS or localhost to allow the browser to request location permission.
 
-![Location confirmation for room F1112 on floor 11 after opening a QR link](docs/images/confirm-location.png)
+![Browser location and accuracy using simulated coordinates](docs/images/device-location.png)
+
+The fictional floor plans have no geographic coordinates. To start an indoor route, select **Door sign** to type or photograph a nearby sign, or choose a room or landmark from the list or map. Confirm the matched room and floor before routing.
+
+![Location confirmation for room F1112 on floor 11 after entering the door number](docs/images/confirm-location.png)
+
+With OpenAI configured, **Scene photo** accepts a wider photo of your surroundings. Include a room number, street sign, or distinctive public landmark. Matching indoor landmarks show the building, floor, and map coordinates in meters. When a photo points to a public venue or street address, the app looks for a sourced address and links to the evidence. An address describes the place in the photo and may differ from where you are standing.
 
 ### 2. Plan a step-free route
 
@@ -18,7 +24,7 @@ Try going from **F1112** on floor 11 to **F1207**, the computer lab on floor 12.
 
 ![Two floor plans and turn-by-turn instructions for a 52-meter elevator route from F1112 to F1207](docs/images/step-free-route-2d.png)
 
-You can mark a corridor closed on the 2D plan to see the route recalculate. Use **I'm lost, rescan** to confirm a new starting point. **Read aloud** plays the steps when browser speech is available.
+You can mark a corridor closed on the 2D plan to see the route recalculate. Use **I'm lost, update location** to confirm a new starting point. **Read aloud** plays the steps when browser speech is available.
 
 ### 3. View the same route in 3D
 
@@ -45,12 +51,12 @@ Open [the local app](http://127.0.0.1:8000/) or [the interactive API docs](http:
 
 The offline assistant understands common requests such as “Take me to the computer lab without stairs.” Offline mode runs the rules on the local backend, so the app still needs to reach that backend.
 
-To enable Claude for more flexible requests and door-sign photos, copy [the example configuration](backend/.env.example) to `backend/.env`, set `ANTHROPIC_API_KEY`, and start the backend with `NAV_AGENT_MODE=auto`. If you ran the local commands above in the same PowerShell session, set `$env:NAV_AGENT_MODE = 'auto'` before restarting. Typed door signs and manual location selection remain available in either mode.
+To enable OpenAI for more flexible requests and photo localization, copy [the example configuration](backend/.env.example) to `backend/.env`, set `OPENAI_API_KEY`, and start the backend with `NAV_AGENT_MODE=auto`. If you ran the local commands above in the same PowerShell session, set `$env:NAV_AGENT_MODE = 'auto'` before restarting. Typed door signs and manual location selection remain available in either mode.
 
 ## How it works
 
 - **Map data.** The [floor JSON files](data/floors/) describe rooms, corridor nodes, stairs, elevators, and the connections between them. React renders SVG floor plans and a Three.js model from this data.
 - **Routing.** FastAPI runs A* to minimize estimated travel time, including elevator waits. The planner applies closures and step-free preferences, then builds turn-by-turn steps from the route.
-- **Location.** Door signs, QR stickers, and landmark names match map points. The app uses these points as starting anchors.
+- **Location.** Door signs and landmark names match indoor map points. The browser provides approximate device location separately.
 
 Run the backend checks from `backend/` with `.\.venv\Scripts\python.exe -m pytest` and `.\.venv\Scripts\python.exe scripts/validate_floors.py`. The [project design notes](docs/CUNY_IndoorNav.md) explain the original scope and routing examples.

@@ -8,6 +8,7 @@ import type {
   RoomMatch,
   RoutePlan,
   RouteRequest,
+  SceneLocateResult,
 } from "../types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -42,5 +43,7 @@ export const api = {
     post<LocateResult>("/locate", { text, floor_hint: floorHint }),
   locateImage: (imageBase64: string, mediaType: string, floorHint: number | null = null) =>
     post<LocateResult>("/locate/image", { image_base64: imageBase64, media_type: mediaType, floor_hint: floorHint }),
+  locateScene: (imageBase64: string) =>
+    post<SceneLocateResult>("/locate/scene", { image_base64: imageBase64, media_type: "image/jpeg" }),
   agent: (body: AgentRequest) => post<AgentResponse>("/agent", body),
 };

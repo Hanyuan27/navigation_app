@@ -2,31 +2,31 @@
 
 AI-powered indoor campus navigation for the CUNY AI Innovation Challenge
 (theme: Student Community & Digital Access). A user enters a room number
-(e.g. F1201), confirms where they are (door sign / QR / pick from a list),
+(e.g. F1201), confirms where they are (door sign / pick from a list),
 and the app computes a route with A* and shows it on a 3D model and 2D plans.
 
 Design doc: `docs/CUNY_IndoorNav.md`. Read it before making architectural
-decisions. `README.md` covers setup, Claude configuration and the API.
+decisions. `README.md` covers setup, OpenAI configuration and the API.
 
 ## Core principles (from the design doc; do not break these)
 
 - **The LLM never computes routes.** Routes come only from the deterministic
   A* in `backend/app/navigation/astar.py`, reached through
   `navigation/planner.py` by both the REST API and the agent tools. The agent
-  (Claude or the offline rules) only decides which tools to call with which
+  (OpenAI or the offline rules) only decides which tools to call with which
   arguments. Every route it returns is validated again (`_finish` in
   `agent/__init__.py`), and the API validates every route too.
 - **One coordinate source.** The navigation graph, the 3D model and the 2D
   plans all come from the floor JSON in `data/floors/` (the frontend gets it
   from `GET /api/building`). Never hard-code geometry in the frontend.
 - **No GPS or Google Maps** for indoor positioning. Location comes from
-  door-sign text or photos, QR codes, or a manual pick, and the user always
+  door-sign text or photos or a manual pick, and the user always
   confirms it: `locate()` returns candidates, never a silent answer.
 - **Accessibility is first-class.** Every edge carries `accessible`. The
   step-free route mode never uses stairs: A* skips non-accessible edges and
   every stairs edge, and `navigation/validation.py` checks again.
-- **Claude is optional.** Without credentials the app must still work end to
-  end (offline agent rules, typed door-sign numbers). Any new Claude feature
+- **OpenAI is optional.** Without credentials the app must still work end to
+  end (offline agent rules, typed door-sign numbers). Any new OpenAI feature
   needs an offline path.
 - Hackathon scope: 2 floors, 20 rooms, working end to end. The floor data is
   FICTIONAL (not the real BMCC layout); keep saying so in the UI and docs
@@ -39,22 +39,22 @@ backend/app/
   main.py          FastAPI routes; serves frontend/dist at /
   schemas.py       API models (keep frontend/src/types.ts in sync)
   config.py        NAV_* settings, minimal backend/.env loader
-  llm.py           shared Claude client: Messages API, refusal fallback, error mapping
+  llm.py           shared OpenAI client: Responses API, sanitized errors
   navigation/      graph.py (loader), astar.py, planner.py, directions.py,
                    validation.py (route checks), checks.py (floor data checks)
-  localization/    signs.py (door sign / QR / landmark matching, room search),
-                   vision.py (door-sign photo -> text with Claude)
+  localization/    signs.py (door sign / landmark matching, room search),
+                   vision.py (door-sign photo -> text with OpenAI)
   agent/           tools.py (find_room, locate_user, calculate_route,
-                   validate_route), claude_agent.py (tool loop),
+                   validate_route), openai_agent.py (tool loop),
                    offline_agent.py (rules), reply.py
 backend/tests/     pytest; fixtures/doc_demo is the design doc's demo floor
 backend/scripts/validate_floors.py
 frontend/src/
-  App.tsx          app state, layout, ?at= deep links from QR stickers
+  App.tsx          app state and layout
   api/client.ts    API calls; types.ts mirrors backend/app/schemas.py
   components/      BuildingScene (3D), FloorPlan2D (SVG), LocationPanel,
-                   DestinationPanel, RoutePanel, AgentChat, QrSheet
-  lib/             geometry, media (QR decode, photo resize), speech, a11y,
+                   DestinationPanel, RoutePanel, AgentChat
+  lib/             geometry, media (photo resizing), speech, a11y,
                    useMediaQuery
 data/floors/       F_11.json, F_12.json (fictional demo building)
 docs/              design doc
@@ -107,13 +107,11 @@ A* cost is distance + `wait_s` x 1.2 m/s (walking speed), so it minimizes time.
 - Directions are deterministic text built in `directions.py`. They must never
   show raw node ids (`test_no_raw_node_ids_in_steps`): describe places by
   rooms, stairs, elevators, or "the corridor by ...".
-- Every Claude call goes through `LLM.create` in `llm.py` (model from
-  `NAV_CLAUDE_MODEL`, refusal fallback, error mapping). Claude failures fall
+- Every OpenAI call goes through `LLM.create` in `llm.py` (model from
+  `NAV_OPENAI_MODEL`, error mapping). OpenAI failures fall
   back to the offline path; they never break a request.
-- In `auto` mode the Anthropic SDK uses whatever credentials it finds in the
-  environment (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
-  `ANTHROPIC_BASE_URL`, profiles), not only `backend/.env`. Use
-  `NAV_AGENT_MODE=offline` when a run must not call Claude.
+- In `auto` mode a server-side `OPENAI_API_KEY` enables OpenAI. Use
+  `NAV_AGENT_MODE=offline` to disable cloud calls.
 
 ## 3D scene gotchas (BuildingScene.tsx)
 
@@ -135,7 +133,6 @@ A* cost is distance + `wait_s` x 1.2 m/s (walking speed), so it minimizes time.
 2. Navigation: A*, cross-floor routes, step-free mode and closures done.
    Next: more floors, other buildings.
 3. 3D view: extruded rooms and the route done. Next: real wall geometry.
-4. AI agent + localization: typed signs, sign photos (Claude vision), QR
-   stickers and the tool-calling agent done.
+4. AI agent + localization: typed signs, sign photos (OpenAI vision), device geolocation and the tool-calling agent done.
 5. Testing: wrong door sign, wrong floor and step-free mode are covered by
    pytest. Next: field tests with students on real floors.

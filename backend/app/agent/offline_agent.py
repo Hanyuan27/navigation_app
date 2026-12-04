@@ -1,5 +1,5 @@
-"""Rule-based stand-in for the Claude agent, used when no Anthropic
-credentials are configured (or Claude is unreachable).
+"""Rule-based stand-in for the OpenAI agent, used when no OpenAI
+credentials are configured (or OpenAI is unreachable).
 
 It understands the common request shapes ("I'm at F1205, take me to F1201",
 "where is the computer lab without stairs") and calls the same four tools,

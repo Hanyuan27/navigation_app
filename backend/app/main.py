@@ -9,12 +9,11 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-import anthropic
-
 from .agent import AgentContext, ChatTurn, run_agent
 from .config import FRONTEND_DIST, load_settings
-from .llm import LLM, ClaudeUnavailable, describe_api_error
-from .localization.signs import QR_PREFIX, find_rooms, locate
+from .llm import LLM, LLMUnavailable
+from .localization.scene import locate_scene
+from .localization.signs import find_rooms, locate
 from .localization.vision import read_door_sign
 from .navigation.checks import check_graph
 from .navigation.graph import load_graph
@@ -28,8 +27,10 @@ from .schemas import (
     ImageLocateRequest,
     LocateOut,
     LocateRequest,
+    PhotoRequest,
     RoomMatchOut,
     RoomOut,
+    SceneLocateOut,
     RoutePlanOut,
     RouteRequest,
     agent_out,
@@ -37,6 +38,7 @@ from .schemas import (
     locate_out,
     plan_out,
     room_out,
+    scene_locate_out,
 )
 
 settings = load_settings()
@@ -47,7 +49,7 @@ llm = LLM(settings)
 app = FastAPI(
     title="CUNY IndoorNav API",
     version="0.2.0",
-    description="Indoor campus navigation: A* routing, door-sign/QR localization and a tool-calling AI agent.",
+    description="Indoor campus navigation: A* routing, door-sign localization and a tool-calling AI agent.",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -62,7 +64,7 @@ def health() -> HealthOut:
     return HealthOut(
         status="ok",
         agent=AgentStatus(
-            mode="claude" if llm.available else "offline",
+            mode="openai" if llm.available else "offline",
             model=llm.model if llm.available else None,
             reason=llm.disabled_reason,
         ),
@@ -76,7 +78,7 @@ def health() -> HealthOut:
 @app.get("/api/building", response_model=BuildingOut)
 def building() -> BuildingOut:
     """Every floor's rooms, nodes and edges: the single source for the 3D and 2D views."""
-    return building_out(graph, QR_PREFIX)
+    return building_out(graph)
 
 
 @app.get("/api/rooms", response_model=list[RoomOut])
@@ -100,30 +102,31 @@ def route(req: RouteRequest) -> RoutePlanOut:
 
 @app.post("/api/locate", response_model=LocateOut)
 def locate_text(req: LocateRequest) -> LocateOut:
-    """Door-sign text, QR payload or landmark -> candidate positions to confirm."""
+    """Door-sign text or landmark -> candidate positions to confirm."""
     return locate_out(locate(graph, req.text, req.floor_hint))
 
 
-@app.post("/api/locate/image", response_model=LocateOut)
-def locate_image(req: ImageLocateRequest) -> LocateOut:
-    """Photo of a door sign -> Claude reads it -> matched against the map."""
+def _check_photo(req: PhotoRequest) -> None:
     try:
         base64.b64decode(req.image_base64, validate=True)
     except (binascii.Error, ValueError):
         raise HTTPException(422, "image_base64 is not valid base64") from None
     if not llm.available:
         raise HTTPException(
-            503, f"Reading photos needs Claude ({llm.disabled_reason}). Type the number on the sign instead."
+            503, f"Reading photos needs OpenAI ({llm.disabled_reason}). Type the number on the sign or pick a landmark."
         )
+
+
+@app.post("/api/locate/image", response_model=LocateOut)
+def locate_image(req: ImageLocateRequest) -> LocateOut:
+    """Photo of a door sign -> OpenAI reads it -> matched against the map."""
+    _check_photo(req)
     try:
         reading = read_door_sign(llm, req.image_base64, req.media_type)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
-    except (anthropic.AnthropicError, ClaudeUnavailable) as exc:
-        reason, permanent = describe_api_error(exc)
-        if permanent:
-            llm.disable(reason)
-        raise HTTPException(503, f"Could not read the sign: {reason}. Type the number on the sign instead.") from None
+    except LLMUnavailable as exc:
+        raise HTTPException(503, f"Could not read the sign: {exc}. Type the number on the sign instead.") from None
 
     if not reading.room_number:
         result = locate(graph, "", req.floor_hint)
@@ -133,6 +136,18 @@ def locate_image(req: ImageLocateRequest) -> LocateOut:
     if reading.confidence == "low":
         result.message += " (The photo was hard to read; please double-check.)"
     return locate_out(result, reading)
+
+
+@app.post("/api/locate/scene", response_model=SceneLocateOut)
+def locate_scene_photo(req: PhotoRequest) -> SceneLocateOut:
+    """Read a photo for indoor map clues or a sourced outdoor address."""
+    _check_photo(req)
+    try:
+        return scene_locate_out(graph, locate_scene(graph, llm, req.image_base64, req.media_type))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except LLMUnavailable as exc:
+        raise HTTPException(503, f"Could not locate the photo: {exc}. Try a door sign or pick a landmark.") from None
 
 
 @app.post("/api/agent", response_model=AgentOut)

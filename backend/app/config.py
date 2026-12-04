@@ -14,8 +14,7 @@ PROJECT_ROOT = BACKEND_DIR.parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "floors"
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 
-AGENT_MODES = ("auto", "claude", "offline")
-EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+AGENT_MODES = ("auto", "openai", "offline")
 
 
 def _load_dotenv(path: Path) -> None:
@@ -37,7 +36,6 @@ class Settings:
     data_dir: Path
     agent_mode: str
     model: str
-    effort: str
     cors_origins: tuple[str, ...]
 
 
@@ -48,9 +46,6 @@ def load_settings() -> Settings:
     if agent_mode not in AGENT_MODES:
         raise ValueError(f"NAV_AGENT_MODE must be one of {AGENT_MODES}, got {agent_mode!r}")
 
-    effort = os.environ.get("NAV_AGENT_EFFORT", "low").strip().lower()
-    if effort not in EFFORT_LEVELS:
-        raise ValueError(f"NAV_AGENT_EFFORT must be one of {EFFORT_LEVELS}, got {effort!r}")
 
     origins = os.environ.get(
         "NAV_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
@@ -58,7 +53,6 @@ def load_settings() -> Settings:
     return Settings(
         data_dir=Path(os.environ.get("NAV_DATA_DIR", str(DEFAULT_DATA_DIR))),
         agent_mode=agent_mode,
-        model=os.environ.get("NAV_CLAUDE_MODEL", "claude-opus-5-5").strip(),
-        effort=effort,
+        model=os.environ.get("NAV_OPENAI_MODEL", "gpt-5.4-mini").strip(),
         cors_origins=tuple(o.strip() for o in origins.split(",") if o.strip()),
     )

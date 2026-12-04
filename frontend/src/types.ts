@@ -62,7 +62,6 @@ export interface Floor {
 export interface Building {
   floors: Floor[];
   links: MapEdge[];
-  qr_prefix: string;
 }
 
 // ----- routing -----
@@ -132,7 +131,7 @@ export interface SignReading {
   confidence: string;
 }
 
-export type LocateStatus = "exact" | "ambiguous" | "not_found" | "floor_mismatch" | "unknown_building" | "empty";
+export type LocateStatus = "exact" | "ambiguous" | "not_found" | "floor_mismatch" | "unknown_building" | "empty" | "address";
 
 export interface LocateResult {
   status: LocateStatus;
@@ -142,6 +141,16 @@ export interface LocateResult {
   candidates: Candidate[];
   needs_confirmation: boolean;
   reading: SignReading | null;
+}
+
+export interface SceneLocateResult extends LocateResult {
+  candidates: (Candidate & { building: string; x: number; y: number })[];
+  observations: string[];
+  address: {
+    place: string;
+    address: string;
+    sources: { url: string; title: string }[];
+  } | null;
 }
 
 export interface RoomMatch {
@@ -172,7 +181,7 @@ export interface TraceEntry {
 }
 
 export interface AgentResponse {
-  mode: "claude" | "offline";
+  mode: "openai" | "offline";
   reply: string;
   notice: string | null;
   route: RoutePlan | null;
@@ -184,7 +193,7 @@ export interface AgentResponse {
 
 export interface Health {
   status: string;
-  agent: { mode: "claude" | "offline"; model: string | null; reason: string | null };
+  agent: { mode: "openai" | "offline"; model: string | null; reason: string | null };
   floors: number[];
   rooms: number;
   data_errors: number;

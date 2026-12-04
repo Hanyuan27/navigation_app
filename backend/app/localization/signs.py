@@ -1,7 +1,7 @@
 """Visual landmark localization without GPS (design doc section 5).
 
-Door-sign text (typed by the user or read from a photo), QR codes and
-landmark names are matched to map nodes. The result is always a list of
+Door-sign text (typed by the user or read from a photo) and landmark
+names are matched to map nodes. The result is always a list of
 candidates for the user to confirm: a door sign only says the user is near
 that room, not exactly where they stand or which way they face.
 
@@ -13,11 +13,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from urllib.parse import parse_qs, urlparse
 
 from ..navigation.graph import Graph, Room
-
-QR_PREFIX = "CUNYNAV:"
 
 # A building letter followed by a room number, e.g. "F1205", "f-1205", "F 12O5".
 _ROOM_TOKEN = re.compile(r"(?<![A-Za-z])([A-Za-z])\s*[-.]?\s*([0-9OoIlSBZG]{3,4})(?![0-9A-Za-z])")
@@ -208,31 +205,13 @@ def _landmark_nodes(graph: Graph, text: str) -> tuple[str, list[str]] | None:
     return None
 
 
-def _qr_reference(text: str) -> str | None:
-    if text.upper().startswith(QR_PREFIX):
-        return text[len(QR_PREFIX):].strip()
-    if text.lower().startswith(("http://", "https://")):
-        values = parse_qs(urlparse(text).query).get("at")
-        return values[0].strip() if values else ""
-    return None
-
-
 def locate(graph: Graph, text: str, floor_hint: int | None = None) -> LocateResult:
-    """Match a door sign, QR payload or landmark to map positions."""
+    """Match a door sign or landmark to map positions."""
     query = (text or "").strip()
     if not query:
         return LocateResult("empty", query, "Type the number on the nearest door sign, e.g. F1205.")
     if floor_hint is None:
         floor_hint = parse_floor(query)
-
-    qr_ref = _qr_reference(query)
-    if qr_ref is not None:
-        key = graph.find_id(qr_ref) if qr_ref else None
-        if key is None:
-            return LocateResult("not_found", query, f"This QR code points to '{qr_ref}', which is not on the map.")
-        node_id = graph.resolve(key)
-        cand = _candidate(graph, node_id, 1.0, "qr code")
-        return LocateResult("exact", query, f"QR code: you are at {cand.label} (floor {cand.floor}).", key, [cand])
 
     tokens = room_tokens(query)
     if tokens:

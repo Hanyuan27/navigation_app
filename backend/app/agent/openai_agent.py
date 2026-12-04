@@ -1,19 +1,11 @@
-"""Navigation agent on Claude: a tool-calling loop on the Messages API
-("LLM Function Calling" in the design doc's tech stack).
-
-Claude reads the request ("get me to F1201 without stairs"), decides which
-tools to call and phrases the answer. It never computes a route: the route
-the app draws is the one calculate_route returned, re-validated afterwards.
-The loop runs here, next to the graph, so a request costs a few short model
-calls and no extra infrastructure.
-"""
+"""Navigation tool loop using the OpenAI Responses API."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 
-from ..llm import LLM
+from ..llm import LLM, LLMUnavailable, output_text
 from .reply import AgentReply, ChatTurn
 from .tools import TOOL_DEFINITIONS, NavigationTools
 
@@ -36,7 +28,7 @@ sign, floor mismatch, several matches), ask one short question instead of guessi
 - Use accessible=true when the user mentions a wheelchair, crutches, a stroller, an injury, \
 avoiding stairs or wanting the elevator. If no step-free route exists, say so plainly.
 - When several rooms match (for example two restrooms), route to the closest one: compare \
-the routes' distances.
+the estimated travel times.
 
 Your reply: 2-4 short sentences in the user's language. Say where the route starts and ends, \
 its distance and time, whether it uses stairs or the elevator, and the first step. The app \
@@ -69,53 +61,47 @@ def _history_messages(history: list[ChatTurn]) -> list[dict[str, Any]]:
     return [{"role": t.role, "content": t.text} for t in turns]
 
 
-def run_claude_agent(llm: LLM, tools: NavigationTools, message: str, history: list[ChatTurn]) -> AgentReply:
-    messages: list[dict[str, Any]] = _history_messages(history)
+def run_openai_agent(llm: LLM, tools: NavigationTools, message: str, history: list[ChatTurn]) -> AgentReply:
+    messages = _history_messages(history)
     messages.append({"role": "user", "content": f"{_context_note(tools)}\n\n{message}"})
 
-    response = None
-    finished = False
     for _ in range(MAX_TOOL_ROUNDS):
-        response = llm.create(
-            max_tokens=16000,
-            system=SYSTEM_PROMPT,
+        output = llm.create(
+            instructions=SYSTEM_PROMPT,
+            input=messages,
             tools=TOOL_DEFINITIONS,
-            messages=messages,
-            output_config={"effort": llm.settings.effort},
-            cache_control={"type": "ephemeral"},
+            parallel_tool_calls=False,
+            max_output_tokens=2000,
+            include=["reasoning.encrypted_content"],
         )
+        calls = [item for item in output if item.get("type") == "function_call"]
+        if not calls:
+            text = output_text(output)
+            if not text:
+                if any(
+                    part.get("type") == "refusal"
+                    for item in output if item.get("type") == "message"
+                    for part in item.get("content", [])
+                ):
+                    return AgentReply("openai", "Sorry, I can't help with that request.", trace=tools.trace)
+                raise LLMUnavailable("OpenAI did not return an answer")
+            if tools.plans and tools.validated_plan is None:
+                raise LLMUnavailable("OpenAI did not confirm a calculated route")
+            return AgentReply("openai", text, plan=tools.validated_plan, trace=tools.trace)
 
-        if response.stop_reason == "refusal":
-            return AgentReply("claude", "Sorry, I can't help with that request.", trace=tools.trace)
-
-        if response.stop_reason == "pause_turn":
-            messages.append({"role": "assistant", "content": response.content})
-            continue
-
-        calls = [block for block in response.content if block.type == "tool_use"]
-        if response.stop_reason != "tool_use" or not calls:
-            finished = True
-            break
-
-        # Append the whole assistant turn (thinking + tool_use blocks), unchanged.
-        messages.append({"role": "assistant", "content": response.content})
-        results = []
+        messages.extend(output)
         for call in calls:
-            output, is_error = tools.execute(call.name, call.input)
-            results.append(
-                {
-                    "type": "tool_result",
-                    "tool_use_id": call.id,
-                    "content": json.dumps(output),
-                    "is_error": is_error,
-                }
-            )
-        messages.append({"role": "user", "content": results})
+            try:
+                args = json.loads(call["arguments"])
+                call_id = call["call_id"]
+                name = call["name"]
+            except (KeyError, TypeError, ValueError):
+                raise LLMUnavailable("OpenAI returned an invalid tool call") from None
+            result, _ = tools.execute(name, args)
+            messages.append({
+                "type": "function_call_output",
+                "call_id": call_id,
+                "output": json.dumps(result),
+            })
 
-    text = ""
-    if response is not None and finished:
-        text = "\n".join(block.text for block in response.content if block.type == "text").strip()
-    if not text:
-        text = "I couldn't finish planning that. Try rephrasing, or set your location and destination in the panel."
-
-    return AgentReply("claude", text, trace=tools.trace)
+    raise LLMUnavailable("OpenAI did not finish within the tool limit")

@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .agent import AgentReply
+from .localization.scene import SceneAddress, SceneLocation
 from .localization.signs import LocateResult
 from .localization.vision import SignReading
 from .navigation.graph import Edge, Graph, Node, Room
@@ -79,7 +80,6 @@ class FloorOut(BaseModel):
 class BuildingOut(BaseModel):
     floors: list[FloorOut]
     links: list[EdgeOut] = Field(description="Edges between floors (stairs, elevators)")
-    qr_prefix: str
 
 
 # ----- routing ----------------------------------------------------------------
@@ -135,13 +135,16 @@ class RoutePlanOut(BaseModel):
 
 # ----- localization ------------------------------------------------------------
 class LocateRequest(BaseModel):
-    text: str = Field(description="Door-sign text, QR payload or landmark", examples=["F1205"])
+    text: str = Field(description="Door-sign text or landmark", examples=["F1205"])
     floor_hint: int | None = Field(default=None, description="Floor the user says they are on")
 
 
-class ImageLocateRequest(BaseModel):
-    image_base64: str = Field(max_length=12_000_000, description="Base64 photo of a door sign")
+class PhotoRequest(BaseModel):
+    image_base64: str = Field(min_length=1, max_length=12_000_000, description="Base64-encoded photo")
     media_type: str = "image/jpeg"
+
+
+class ImageLocateRequest(PhotoRequest):
     floor_hint: int | None = None
 
 
@@ -168,6 +171,18 @@ class LocateOut(BaseModel):
     candidates: list[CandidateOut]
     needs_confirmation: bool
     reading: SignReadingOut | None = None
+
+
+class SceneCandidateOut(CandidateOut):
+    building: str
+    x: float
+    y: float
+
+
+class SceneLocateOut(LocateOut):
+    candidates: list[SceneCandidateOut]
+    observations: list[str]
+    address: SceneAddress | None = None
 
 
 class RoomMatchOut(BaseModel):
@@ -198,7 +213,7 @@ class TraceOut(BaseModel):
 
 
 class AgentOut(BaseModel):
-    mode: Literal["claude", "offline"]
+    mode: Literal["openai", "offline"]
     reply: str
     notice: str | None
     route: RoutePlanOut | None
@@ -209,7 +224,7 @@ class AgentOut(BaseModel):
 
 
 class AgentStatus(BaseModel):
-    mode: Literal["claude", "offline"]
+    mode: Literal["openai", "offline"]
     model: str | None
     reason: str | None
 
@@ -245,7 +260,7 @@ def edge_out(edge: Edge) -> EdgeOut:
     )
 
 
-def building_out(graph: Graph, qr_prefix: str) -> BuildingOut:
+def building_out(graph: Graph) -> BuildingOut:
     floors = []
     for floor in graph.floors:
         data = floor.data
@@ -272,7 +287,7 @@ def building_out(graph: Graph, qr_prefix: str) -> BuildingOut:
             )
         )
     links = [edge_out(e) for e in graph.edges if graph.nodes[e.a].floor != graph.nodes[e.b].floor]
-    return BuildingOut(floors=floors, links=links, qr_prefix=qr_prefix)
+    return BuildingOut(floors=floors, links=links)
 
 
 def plan_out(plan: RoutePlan) -> RoutePlanOut:
@@ -312,6 +327,22 @@ def locate_out(result: LocateResult, reading: SignReading | None = None) -> Loca
         ],
         needs_confirmation=result.needs_confirmation,
         reading=SignReadingOut(**reading.__dict__) if reading else None,
+    )
+
+
+def scene_locate_out(graph: Graph, scene: SceneLocation) -> SceneLocateOut:
+    result = locate_out(scene.result)
+    candidates = []
+    for candidate in result.candidates:
+        node = graph.nodes[candidate.node]
+        candidates.append(SceneCandidateOut(
+            **candidate.model_dump(), building=node.building, x=node.x, y=node.y,
+        ))
+    return SceneLocateOut(
+        **result.model_dump(exclude={"candidates"}),
+        candidates=candidates,
+        observations=scene.observations,
+        address=scene.address,
     )
 
 

@@ -1,18 +1,20 @@
-"""Read a door sign from a photo with Claude's vision (design doc section 5).
+"""Read a door sign from a photo with the OpenAI Responses API.
 
-Claude only reads the text; matching it to the map (and catching misreads
+OpenAI reads the text; matching it to the map (and catching misreads
 or signs that are not on the map) is done by signs.locate(), and the user
 confirms the result.
 """
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass
+from typing import Literal, TypeVar
 
-from ..llm import LLM, ClaudeUnavailable
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-SUPPORTED_MEDIA_TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp")
+from ..llm import LLM, LLMUnavailable, output_text
+
+SUPPORTED_MEDIA_TYPES = ("image/jpeg", "image/png", "image/webp")
+Reading = TypeVar("Reading", bound=BaseModel)
 
 SIGN_PROMPT = (
     "This photo was taken by someone standing in a corridor of a campus building. "
@@ -21,51 +23,42 @@ SIGN_PROMPT = (
     "return an empty room_number and confidence low. Do not guess digits you cannot see."
 )
 
-SIGN_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "room_number": {"type": "string", "description": "Room number as printed, or empty"},
-        "other_text": {"type": "string", "description": "Other text on the same sign"},
-        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
-    },
-    "required": ["room_number", "other_text", "confidence"],
-    "additionalProperties": False,
-}
-
-
-@dataclass(frozen=True)
-class SignReading:
+class SignReading(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     room_number: str
     other_text: str
-    confidence: str
+    confidence: Literal["high", "medium", "low"]
 
 
 def read_door_sign(llm: LLM, image_base64: str, media_type: str) -> SignReading:
-    if media_type not in SUPPORTED_MEDIA_TYPES:
-        raise ValueError(f"Unsupported image type {media_type}; use JPEG, PNG, GIF or WebP.")
+    return read_photo(llm, image_base64, media_type, SIGN_PROMPT, SignReading, "door_sign")
 
-    response = llm.create(
-        max_tokens=4096,
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SIGN_SCHEMA}},
-        messages=[
+
+def read_photo(
+    llm: LLM, image_base64: str, media_type: str, prompt: str, schema: type[Reading], schema_name: str,
+) -> Reading:
+    if media_type not in SUPPORTED_MEDIA_TYPES:
+        raise ValueError("Unsupported image type. Use JPEG, PNG or WebP.")
+
+    output = llm.create(
+        max_output_tokens=1500,
+        text={"format": {
+            "type": "json_schema",
+            "name": schema_name,
+            "strict": True,
+            "schema": schema.model_json_schema(),
+        }},
+        input=[
             {
                 "role": "user",
                 "content": [
-                    {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": image_base64}},
-                    {"type": "text", "text": SIGN_PROMPT},
+                    {"type": "input_image", "image_url": f"data:{media_type};base64,{image_base64}", "detail": "high"},
+                    {"type": "input_text", "text": prompt},
                 ],
             }
         ],
     )
-    if response.stop_reason == "refusal":
-        raise ClaudeUnavailable("Claude declined to read this image")
-    if response.stop_reason == "max_tokens":
-        raise ClaudeUnavailable("Claude's answer was cut off; try again")
-
-    text = next((block.text for block in response.content if block.type == "text"), "")
-    data = json.loads(text)
-    return SignReading(
-        room_number=str(data.get("room_number", "")).strip(),
-        other_text=str(data.get("other_text", "")).strip(),
-        confidence=str(data.get("confidence", "low")),
-    )
+    try:
+        return schema.model_validate_json(output_text(output))
+    except ValidationError:
+        raise LLMUnavailable("OpenAI did not return a usable photo reading") from None

@@ -1,8 +1,8 @@
 // UI-only state types (API types live in types.ts).
 
-import type { LocateResult, TraceEntry } from "./types";
+import type { LocateResult, SceneLocateResult, TraceEntry } from "./types";
 
-export type LocationSource = "sign" | "photo" | "qr" | "pick" | "map" | "agent";
+export type LocationSource = "sign" | "photo" | "scene" | "pick" | "map" | "agent";
 
 /** A starting point the user has confirmed. `node` is a graph node id. */
 export interface StartLocation {
@@ -14,14 +14,14 @@ export interface StartLocation {
 
 /** A localization result still waiting for the user's confirmation. */
 export interface PendingLocation {
-  result: LocateResult;
+  result: LocateResult | SceneLocateResult;
   source: LocationSource;
 }
 
 export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
-  mode?: "claude" | "offline";
+  mode?: "openai" | "offline";
   trace?: TraceEntry[];
   notice?: string | null;
   error?: boolean;

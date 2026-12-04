@@ -1,1 +1,1 @@
-"""Localization: door signs, QR codes and landmarks -> map positions."""
+"""Localization: door signs and landmarks -> map positions."""

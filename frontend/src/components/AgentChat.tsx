@@ -67,10 +67,10 @@ export default function AgentChat({ health, messages, busy, onSend }: Props) {
       <div className="card-head">
         <h2 id="chat-title">Ask the assistant</h2>
         <span
-          className={`badge${mode === "claude" ? " ai" : ""}`}
-          title={mode === "claude" ? "Claude chooses the tools; A* computes the route" : (health?.agent.reason ?? "")}
+          className={`badge${mode === "openai" ? " ai" : ""}`}
+          title={mode === "openai" ? "OpenAI chooses the tools; A* computes the route" : (health?.agent.reason ?? "")}
         >
-          {mode === "claude" ? `Claude · ${health?.agent.model}` : mode === "offline" ? "Offline rules" : "…"}
+          {mode === "openai" ? `OpenAI · ${health?.agent.model}` : mode === "offline" ? "Offline rules" : "…"}
         </span>
       </div>
 
@@ -91,7 +91,7 @@ export default function AgentChat({ health, messages, busy, onSend }: Props) {
                 <details className="trace">
                   <summary>
                     {m.trace.length} tool call{m.trace.length > 1 ? "s" : ""} ·{" "}
-                    {m.mode === "claude" ? "Claude" : "offline rules"}
+                    {m.mode === "openai" ? "OpenAI" : "offline rules"}
                   </summary>
                   <ol>
                     {m.trace.map((t, j) => (

@@ -1,4 +1,4 @@
-"""Result types shared by the Claude agent and the offline agent."""
+"""Result types shared by the OpenAI agent and the offline agent."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ class ChatTurn:
 
 @dataclass
 class AgentReply:
-    mode: str  # "claude" | "offline"
+    mode: str  # "openai" | "offline"
     reply: str
     plan: RoutePlan | None = None
     location: LocateResult | None = None  # a position the user still has to confirm

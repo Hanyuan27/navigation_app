@@ -1,20 +1,18 @@
-"""The navigation agent: tools, offline rules and the Claude tool loop
+"""The navigation agent: tools, offline rules and the OpenAI tool loop
 (driven by a scripted fake client, so no network is used)."""
 
-from types import SimpleNamespace
-
-import anthropic
+import json
 
 from app.agent import AgentContext, run_agent
 from app.agent.tools import NavigationTools
 from app.config import Settings
-from app.llm import LLM
+from app.llm import LLM, LLMUnavailable
 
 F12_EAST_CORRIDOR = frozenset({"F12-C6", "F12-C7"})
 
 
 def settings(mode: str) -> Settings:
-    return Settings(data_dir=None, agent_mode=mode, model="claude-opus-5-5", effort="low", cors_origins=())  # type: ignore[arg-type]
+    return Settings(data_dir=None, agent_mode=mode, model="gpt-5.4-mini", cors_origins=())  # type: ignore[arg-type]
 
 
 def offline_llm() -> LLM:
@@ -107,74 +105,64 @@ def test_offline_landmark_start(graph):
     assert not reply.plan.accessible  # being at the elevator is not a step-free request
 
 
-# ----- Claude tool loop with a scripted client ------------------------------------
-def block(kind, **fields):
-    return SimpleNamespace(type=kind, **fields)
+# ----- OpenAI Responses API tool loop (scripted, no network) -------------------
+def call(call_id, name, arguments):
+    return {"type": "function_call", "call_id": call_id, "name": name, "arguments": json.dumps(arguments)}
 
 
-def response(stop_reason, *content):
-    return SimpleNamespace(stop_reason=stop_reason, content=list(content))
+def answer(text, kind="output_text"):
+    return {"type": "message", "role": "assistant", "content": [{"type": kind, "text": text}]}
 
 
 class ScriptedLLM(LLM):
-    """LLM whose create() replays canned responses and records requests."""
-
     def __init__(self, responses):
-        super().__init__(settings("claude"))
-        self.responses = list(responses)
+        super().__init__(settings("openai"))
+        self.disabled_reason = None
+        self.responses = iter(responses)
         self.requests = []
 
     def create(self, **params):
-        self.requests.append({**params, "messages": list(params["messages"])})  # snapshot: the loop appends
-        item = self.responses.pop(0)
+        self.requests.append({**params, "input": list(params["input"])})
+        item = next(self.responses)
         if isinstance(item, Exception):
             raise item
         return item
 
 
-def test_claude_loop_runs_tools_and_returns_the_a_star_route(graph):
+def test_openai_loop_returns_the_selected_validated_route(graph):
     path = ["F1205-D", "F12-C6", "F12-C7", "F1207-D"]
-    llm = ScriptedLLM(
-        [
-            response(
-                "tool_use",
-                block("thinking", thinking="", signature="sig"),
-                block("tool_use", id="t1", name="find_room", input={"query": "computer lab"}),
-            ),
-            response(
-                "tool_use",
-                block("tool_use", id="t2", name="calculate_route", input={"start": "F1205", "goal": "F1207", "accessible": False}),
-            ),
-            response("tool_use", block("tool_use", id="t3", name="validate_route", input={"path": path, "accessible": False})),
-            response("end_turn", block("text", text="Head along the corridor; F1207 is 12 m away.")),
-        ]
-    )
+    llm = ScriptedLLM([
+        [call("t1", "find_room", {"query": "computer lab"})],
+        [call("t2", "calculate_route", {"start": "F1205", "goal": "F1207", "accessible": False})],
+        [call("t3", "calculate_route", {"start": "F1205", "goal": "F1201", "accessible": False})],
+        [call("t4", "validate_route", {"path": path, "accessible": False})],
+        [answer("Head along the corridor to F1207.")],
+    ])
     reply = run_agent(llm, AgentContext(graph, current_location="F1205"), "computer lab please", [])
 
-    assert reply.mode == "claude"
-    assert reply.reply.startswith("Head along the corridor")
+    assert reply.mode == "openai"
     assert reply.plan is not None and reply.plan.path == path
-    assert [t.tool for t in reply.trace] == ["find_room", "calculate_route", "validate_route"]
-
+    assert reply.reply == "Head along the corridor to F1207."
     first = llm.requests[0]
-    assert first["tools"][0]["strict"] is True
-    assert "Current location: F1205" in first["messages"][-1]["content"]
-    # Each tool result goes back in one user message, after the unchanged assistant turn.
-    second = llm.requests[1]["messages"]
-    assert second[-2]["role"] == "assistant" and second[-2]["content"][0].type == "thinking"
-    assert second[-1]["content"][0]["tool_use_id"] == "t1"
+    assert first["tools"][0]["type"] == "function" and first["tools"][0]["strict"]
+    assert "Current location: F1205" in first["input"][-1]["content"]
+    second = llm.requests[1]["input"]
+    assert second[-2]["type"] == "function_call"
+    assert second[-1]["type"] == "function_call_output" and second[-1]["call_id"] == "t1"
 
 
-def test_claude_failure_falls_back_to_offline_rules(graph):
-    request = SimpleNamespace(method="POST", url="https://api.anthropic.com/v1/messages")
-    llm = ScriptedLLM([anthropic.APIConnectionError(request=request)])  # type: ignore[arg-type]
+def test_openai_failure_falls_back_to_offline_rules(graph):
+    llm = ScriptedLLM([LLMUnavailable("Could not reach OpenAI")])
     reply = run_agent(llm, AgentContext(graph), "I'm at F1205, take me to F1201", [])
     assert reply.mode == "offline"
     assert reply.plan is not None
-    assert "Claude unavailable" in (reply.notice or "")
+    assert "OpenAI unavailable" in (reply.notice or "")
 
 
-def test_claude_refusal_returns_no_route(graph):
-    llm = ScriptedLLM([response("refusal")])
-    reply = run_agent(llm, AgentContext(graph), "something off-topic", [])
-    assert reply.mode == "claude" and reply.plan is None
+def test_openai_refusal_does_not_publish_a_candidate_route(graph):
+    llm = ScriptedLLM([
+        [call("t1", "calculate_route", {"start": "F1205", "goal": "F1201", "accessible": False})],
+        [answer("Cannot help", kind="refusal")],
+    ])
+    reply = run_agent(llm, AgentContext(graph), "Something off-topic.", [])
+    assert reply.mode == "openai" and reply.plan is None

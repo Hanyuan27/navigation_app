@@ -1,4 +1,4 @@
-"""Door-sign / QR / landmark localization, including the design doc's
+"""Door-sign / landmark localization, including the design doc's
 "wrong door sign" and "wrong floor" test cases (section 8, phase 5)."""
 
 import pytest
@@ -46,12 +46,6 @@ def test_unmapped_building_and_floor(graph):
     result = locate(graph, "F1305")
     assert result.status == "not_found"
     assert "floor 13 is not mapped" in result.message
-
-
-def test_qr_codes(graph):
-    assert locate(graph, "CUNYNAV:F12-ELEV").candidates[0].node == "F12-ELEV"
-    assert locate(graph, "https://example.edu/?at=F1205").candidates[0].node == "F1205-D"
-    assert locate(graph, "CUNYNAV:NOWHERE").status == "not_found"
 
 
 def test_landmarks_need_a_floor(graph):

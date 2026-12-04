@@ -3,7 +3,7 @@
 | Tool            | Does                                         |
 |-----------------|----------------------------------------------|
 | find_room       | look a destination up in the room database   |
-| locate_user     | door sign / QR / landmark -> map position    |
+| locate_user     | door sign / landmark -> map position    |
 | calculate_route | deterministic A* route (the only route source)|
 | validate_route  | check a path: real edges, no closures, no stairs in accessible mode |
 
@@ -22,9 +22,10 @@ from ..navigation.graph import Graph
 from ..navigation.planner import RouteError, RoutePlan, plan_route
 from ..navigation.validation import validate_path
 
-# JSON schemas sent to Claude. strict=True guarantees inputs match them.
+# OpenAI Responses API function definitions.
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
+        "type": "function",
         "name": "find_room",
         "description": (
             "Look up a destination in the building's room database by room number (e.g. 'F1201'), "
@@ -33,7 +34,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "is not on the map: tell the user instead of guessing."
         ),
         "strict": True,
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Room number, name or type as the user said it"}
@@ -43,21 +44,22 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "type": "function",
         "name": "locate_user",
         "description": (
             "Turn what the user sees where they stand (the number on the nearest door sign such as "
-            "'F1205', a QR code's text, or a landmark like 'elevator') into a position on the map. "
+            "'F1205', or a landmark like 'elevator') into a position on the map. "
             "Call this when the user tells you where they are and the app context has no confirmed "
             "location. If the status is not 'exact' (unknown sign, floor mismatch, several matches), "
             "ask the user to check instead of picking one yourself."
         ),
         "strict": True,
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {
                 "sign_text": {
                     "type": "string",
-                    "description": "Text on the nearest door sign or QR code, or a landmark name",
+                    "description": "Text on the nearest door sign, or a landmark name",
                 },
                 "floor_hint": {
                     "anyOf": [{"type": "integer"}, {"type": "null"}],
@@ -69,6 +71,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "type": "function",
         "name": "calculate_route",
         "description": (
             "Compute the shortest walking route with the building's deterministic A* planner. This "
@@ -78,7 +81,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "the app are applied automatically."
         ),
         "strict": True,
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {
                 "start": {"type": "string", "description": "Room number or map node id where the user is"},
@@ -90,6 +93,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "type": "function",
         "name": "validate_route",
         "description": (
             "Check a route before presenting it: every hop must be a real passage on the map, nothing "
@@ -97,7 +101,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "path calculate_route returned, and only present routes that come back valid."
         ),
         "strict": True,
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {
                 "path": {
@@ -167,6 +171,7 @@ class NavigationTools:
         self.ctx = ctx
         self.trace: list[TraceEntry] = []
         self.plans: list[RoutePlan] = []
+        self.validated_plan: RoutePlan | None = None
         self.last_location: LocateResult | None = None
 
     def _record(self, tool: str, args: dict[str, Any], ok: bool, summary: str) -> None:
@@ -214,7 +219,14 @@ class NavigationTools:
         return result, False
 
     def validate_route(self, path: list[str], accessible: bool) -> dict[str, Any]:
-        check = validate_path(self.ctx.graph, path, accessible or self.ctx.accessible, self.ctx.blocked)
+        use_accessible = accessible or self.ctx.accessible
+        check = validate_path(self.ctx.graph, path, use_accessible, self.ctx.blocked)
+        self.validated_plan = None
+        if check.valid:
+            self.validated_plan = next(
+                (plan for plan in reversed(self.plans) if plan.path == path and plan.accessible == use_accessible),
+                None,
+            )
         summary = "valid" if check.valid else "; ".join(check.issues)
         self._record("validate_route", {"path": path, "accessible": accessible}, check.valid, summary)
         return {
