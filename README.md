@@ -1,36 +1,62 @@
 # CUNY IndoorNav
 
-CUNY IndoorNav is an indoor wayfinding prototype for new students and campus visitors. Confirm a nearby landmark, choose a classroom, and follow a route on a 2D floor plan or an interactive 3D model.
+CUNY IndoorNav is an indoor wayfinding prototype for new students and campus visitors at BMCC. Pick your building, give the room number on the nearest door, choose where to go, and follow a route on 2D floor plans or an interactive 3D model. Add your class schedule to see your classrooms highlighted on the map and get directions to your next class. The web app and a phone app for Expo Go share one backend.
 
-> **Demo map** · Building F is fictional. The app shows 20 rooms on floors 11 and 12 to demonstrate routing and elevator transfers. It should only be used to explore the prototype.
+[Run locally](#run-locally) · [Open on a phone](#run-the-phone-app-in-expo-go) · [Import a schedule](#5-add-your-class-schedule) · [中文设计说明](docs/CUNY_IndoorNav.md)
+
+## Map coverage
+
+The web and mobile apps share nine floor maps with 208 destinations, including classrooms, lounges, restrooms and lobbies.
+
+| Building | Floors | What you can try |
+| --- | --- | --- |
+| Fiterman Hall | 1 (elevator lobbies only), 4–6, 13–14 | Navigate from F401 to F512 or F601. Switch on **Step-free route** to use an elevator. |
+| Main Building | 4–6 | Find N552 or follow the route through S510 to the Writing Center. |
+
+> **Approximate maps.** Fiterman floors 5 and 6 reuse the floor 4 layout with rooms F501–F512 and F601–F612. The model assumes both elevator banks serve floors 1 and 4–6, with cars 7–12 continuing to 13 and 14. Verify layouts, elevator stops and accessibility on site before relying on a route.
 
 ## See how it works
 
-### 1. Confirm your starting point
+### 1. Pick your building
 
-Select **Device location** and click **Use my location** to see your approximate geographic position and accuracy. The coordinates stay in the browser. Use HTTPS or localhost to allow the browser to request location permission.
+Select **Use my location** and the app works out whether you are at Fiterman Hall or the Main Building. When the location is too rough to tell, or you are off campus, it suggests a building and you tap the right one. The coordinates stay in the browser and only choose the building. Location needs HTTPS or localhost. Switching to the other building clears the room, destination and route you had in the first one.
 
-![Browser location and accuracy using simulated coordinates](docs/images/device-location.png)
+### 2. Give the nearest room number
 
-The fictional floor plans have no geographic coordinates. To start an indoor route, select **Door sign** to type or photograph a nearby sign, or choose a room or landmark from the list or map. Confirm the matched room and floor before routing.
+Type the number on the nearest door sign, or photograph the sign. The letter gives the building (F for Fiterman Hall, N or S for the Main Building) and the digits before the last two give the floor: F1301 is Fiterman Hall, floor 13, and S535 is the Main Building, floor 5. A number typed without its letter uses the building from step 1. Confirm the match before routing.
 
-![Location confirmation for room F1112 on floor 11 after entering the door number](docs/images/confirm-location.png)
+<img src="docs/images/building-and-room.png" width="400" alt="Fiterman Hall chosen from the device location, and room F1301 matched to floor 13 and waiting for confirmation">
 
-With OpenAI configured, **Scene photo** accepts a wider photo of your surroundings. Include a room number, street sign, or distinctive public landmark. Matching indoor landmarks show the building, floor, and map coordinates in meters. When a photo points to a public venue or street address, the app looks for a sourced address and links to the evidence. An address describes the place in the photo and may differ from where you are standing.
+A room on a floor that is not mapped yet, such as S710, still shows its building and floor, with a note naming the mapped floors. Reading photos needs OpenAI (see [Turn on photos and the assistant](#turn-on-photos-and-the-assistant)); typing the number always works.
 
-### 2. Plan a step-free route
+### 3. Plan a route
 
-Try going from **F1112** on floor 11 to **F1207**, the computer lab on floor 12. Turn on **Step-free route** and select **2D plan**. The blue line follows the route on each floor. The instructions identify the elevator, the destination floor, and landmarks along the way.
+Try going from **S531A** to the **Writing Center** on Main Building floor 5. The plans show a Writing Center on every floor, so pick the nearest one, on floor 5. The only way in is through S510, the Learning Resource Center, and the steps say so. When several rooms match, such as "restroom", the list favors rooms on your floor and puts the nearest first. **Step-free route** never uses stairs or escalators. Select **2D plan** and the plan zooms to your route: drag to pan, scroll or pinch to zoom, and select **Fit** to come back to the route.
 
-![Two floor plans and turn-by-turn instructions for a 52-meter elevator route from F1112 to F1207](docs/images/step-free-route-2d.png)
+![Main Building floor 5 plan zoomed to a 60-meter step-free route from S531A through the Learning Resource Center to the Writing Center, with turn-by-turn steps](docs/images/step-free-route-2d.png)
 
-You can mark a corridor closed on the 2D plan to see the route recalculate. Use **I'm lost, update location** to confirm a new starting point. **Read aloud** plays the steps when browser speech is available.
+Routes can change floors. From **S431A** on floor 4 to **N653** on floor 6 the steps take the stairs, and each floor's plan marks where the route leaves the floor and where it arrives. The step-free route takes an elevator instead. With **All floors** selected, the 2D view lists the floors from the top and scrolls to the one you are on. Scrolling then moves through the list, and Ctrl + scroll zooms a plan (⌘ + scroll on a Mac). Select a floor above the map to see it alone.
 
-### 3. View the same route in 3D
+Tap a corridor on the 2D plan to mark it closed and the route goes around it. **I'm lost** takes you back to step 2 to give a new room number. **Read aloud** plays the steps when browser speech is available.
 
-Select **3D** to see how the floors connect. Drag to rotate the building, zoom in, or select a single floor to inspect it. Both views draw from the same floor data and route.
+### 4. See the building in 3D
 
-![Interactive 3D view of the same route showing the two demo floors and their elevator connection](docs/images/step-free-route-3d.png)
+Select **3D** for a model of the building you are in, drawn from the same floor data as the plan. Drag to rotate and scroll to zoom; room labels appear as you come closer. The map shows one building at a time, with its floors stacked far enough apart to see each one, and the long, narrow Main Building is seen from its side. Here is Fiterman Hall with a step-free route from F1404 on floor 14 down to F1306 on floor 13 by elevator.
+
+![3D model of Fiterman Hall floors 13 and 14 with a step-free route from F1404 on floor 14 down to F1306 on floor 13 by elevator](docs/images/step-free-route-3d.png)
+
+### 5. Add your class schedule
+
+You can enter classes by hand without an API key. To import a timetable, [enable photo reading](#turn-on-photos-and-the-assistant) and follow these steps.
+
+1. On the web, open **My classes** and take a photo, choose an image or paste a screenshot into the paste area. In Expo Go, open **Classes → Import schedule**.
+2. Compare the results with the photo. Correct the course, title, weekdays, times and room before saving. Keep separate meetings when the same course has different rooms or times.
+3. Check the room match. For example, `F-501` maps to F501. If a number matches multiple rooms, choose the right one. Leave the room blank for an online class. A room on an unmapped floor, such as S710, can still be saved.
+4. Select the meetings to keep and tap **Add**. The app skips duplicates. For schedules longer than 30 meetings, import smaller screenshots.
+
+Photos are sent through the backend to OpenAI for reading. Crop out personal information you do not need to share. Review the results even when a room matches the map.
+
+Your classrooms are violet on the 2D plans and in 3D, and the plan names the course in the room. The next class, or the one in progress, appears with **Directions** and **Show on map**, and the destination step offers your classrooms in that building as one-tap choices. The schedule is saved in this browser only (the phone app saves it on the phone). The server checks rooms and reads photos, and stores nothing.
 
 ## Run locally
 
@@ -41,22 +67,57 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 python -m venv backend/.venv
 .\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-$env:NAV_AGENT_MODE = 'offline'
 .\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
 Open [the local app](http://127.0.0.1:8000/) or [the interactive API docs](http://127.0.0.1:8000/docs). For frontend development with hot reload, run `npm --prefix frontend run dev` with the backend still running, then open [the Vite dev server](http://localhost:5173/).
 
-### Use the assistant
+### Run the phone app in Expo Go
 
-The offline assistant understands common requests such as “Take me to the computer lab without stairs.” Offline mode runs the rules on the local backend, so the app still needs to reach that backend.
+Connect your phone and computer to the same trusted network. The backend exposes its API to other devices on that network, including any enabled OpenAI features. Keep your API key in the backend.
 
-To enable OpenAI for more flexible requests and photo localization, copy [the example configuration](backend/.env.example) to `backend/.env`, set `OPENAI_API_KEY`, and start the backend with `NAV_AGENT_MODE=auto`. If you ran the local commands above in the same PowerShell session, set `$env:NAV_AGENT_MODE = 'auto'` before restarting. Typed door signs and manual location selection remain available in either mode.
+**Terminal 1** — replace the localhost-only server above with this command.
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
+```
+
+**Terminal 2** — start the [Expo app](mobile/README.md) from the repository root.
+
+```powershell
+npm --prefix mobile ci
+npm --prefix mobile start
+```
+
+Scan the QR code printed by Expo using the iPhone Camera or Expo Go on Android. Generate a fresh code if your computer changes networks.
+
+For the browser version, build the frontend as described above and open `http://<computer-LAN-IP>:8000/` on the phone. Find the active adapter's IPv4 address with `ipconfig`. Over plain HTTP, choose the building manually if browser location is unavailable.
+
+The app looks for the backend on port 8000 of the computer running Expo. To use another address, set `EXPO_PUBLIC_API_URL` before starting Expo, or type it in the app (on the start screen or under **Profile**). On Windows, allow Python through the firewall when asked. Check the app's types with `npm --prefix mobile run typecheck`.
+
+### Turn on photos and the assistant
+
+Door-sign photos, schedule photos and the assistant use OpenAI. Copy [the example configuration](backend/.env.example) to `backend/.env`, set `OPENAI_API_KEY`, and restart the backend. Without a key they stay off and the app says so; typed room numbers, classes added by hand, routes, and both map views keep working.
+
+The assistant answers requests such as "Take me to the computer lab without stairs." It only chooses which map tools to call. Every route still comes from the A* planner and is checked before it is shown.
 
 ## How it works
 
-- **Map data.** The [floor JSON files](data/floors/) describe rooms, corridor nodes, stairs, elevators, and the connections between them. React renders SVG floor plans and a Three.js model from this data.
-- **Routing.** FastAPI runs A* to minimize estimated travel time, including elevator waits. The planner applies closures and step-free preferences, then builds turn-by-turn steps from the route.
-- **Location.** Door signs and landmark names match indoor map points. The browser provides approximate device location separately.
+- **Map data.** The [floor JSON files](data/floors/) describe rooms (rectangles, or polygons where the plan has other shapes; lounges and elevator lobbies without walls are marked open), corridor nodes, stairs, escalators, elevators, and the connections between them, including the links between floors. Each file records its source and modeling assumptions. React renders SVG floor plans and a Three.js model from this data. The [campus file](data/campus.json) lists the buildings with their room-number letters and footprints.
+- **Location.** The browser, or the phone app, compares the device location with the building footprints to choose a building; the coordinates never reach the server. The indoor position comes only from the room number you confirm, typed or read from a door-sign photo.
+- **Routing.** FastAPI runs A* to minimize estimated travel time, counting one wait for a continuous elevator ride across multiple floors. The planner applies closures and step-free preferences, then builds turn-by-turn steps from the route. Each building is its own map, so a route never leaves the building you are in.
+- **Class schedule.** `POST /api/schedule/rooms` checks class rooms against the map with the same room-number rules as step 2, and `POST /api/schedule/image` asks OpenAI to read a schedule photo, then checks every room it read. OpenAI only reads the text, and neither endpoint stores anything: the schedule stays on your device.
+- **Phone app.** The [Expo app](mobile/) gets the same floor data from `GET /api/building` and draws the plans and stacked floors with SVG; routes come from the same A* planner.
 
-Run the backend checks from `backend/` with `.\.venv\Scripts\python.exe -m pytest` and `.\.venv\Scripts\python.exe scripts/validate_floors.py`. The [project design notes](docs/CUNY_IndoorNav.md) explain the original scope and routing examples.
+## Verify changes
+
+Run these commands from the repository root after installing the dependencies above.
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m pytest backend/tests
+.\backend\.venv\Scripts\python.exe backend/scripts/validate_floors.py
+npm --prefix frontend run build
+npm --prefix mobile run typecheck
+```
+
+The validator checks the campus map and routing graph. The tests cover room matching, step-free routes, floor alignment and schedule imports with simulated photo readings. Test real photos and phone permissions separately on your device.

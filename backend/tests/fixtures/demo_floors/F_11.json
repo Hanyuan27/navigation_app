@@ -1,6 +1,6 @@
 {
   "building": "F",
-  "building_name": "Building F (fictional demo layout)",
+  "building_name": "Fiterman Hall (fictional demo layout)",
   "floor": 11,
   "elevation": 0,
   "note": "FICTIONAL demo floor for the hackathon prototype - NOT the real BMCC layout. Units: meters. Room x/y is the south-west corner; width runs along x, depth along y.",

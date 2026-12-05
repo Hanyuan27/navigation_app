@@ -1,0 +1,50 @@
+{
+  "building": "F",
+  "building_name": "Fiterman Hall",
+  "floor": 1,
+  "elevation": 0,
+  "partial": true,
+  "note": "Elevator core only. The supplied schematic defines numbering, passages and opposite doors. Centers and lobby-facing thresholds follow levels 13 and 14. Visible cab widths are estimated from the schematic. The slab boundary is a crop. Routes use the lobby side and assume both banks stop on 1 and 4. Rear access and actual stops are unverified.",
+  "outline": [[19.22, 6.7], [28.2, 6.7], [28.2, 31.8], [19.22, 31.8]],
+  "rooms": [
+    {"id": "F1-HIGH-LOBBY", "name": "High-rise elevator lobby", "type": "lobby", "open": true, "x": 19.22, "y": 23.69, "width": 8.98, "depth": 4.52, "entrance": "F1-HIGH-LOBBY-D"},
+    {"id": "F1-LOW-LOBBY", "name": "Low-rise elevator lobby", "type": "lobby", "open": true, "x": 19.22, "y": 10.52, "width": 8.98, "depth": 4.53, "entrance": "F1-LOW-LOBBY-D"}
+  ],
+  "areas": [
+    {"id": "F1-ELEV-1A", "type": "elevator", "label": "10", "x": 19.31, "y": 28.21, "width": 2.14, "depth": 2.22, "door": [20.38, 28.21], "rear_door": [20.38, 30.43]},
+    {"id": "F1-ELEV-1B", "type": "elevator", "label": "11", "x": 22.635, "y": 28.21, "width": 2.14, "depth": 2.22, "door": [23.705, 28.21], "rear_door": [23.705, 30.43]},
+    {"id": "F1-ELEV-1C", "type": "elevator", "label": "12", "x": 25.965, "y": 28.21, "width": 2.14, "depth": 2.22, "door": [27.035, 28.21], "rear_door": [27.035, 30.43]},
+    {"id": "F1-ELEV-2A", "type": "elevator", "label": "7", "x": 19.31, "y": 21.52, "width": 2.14, "depth": 2.17, "door": [20.38, 23.69], "rear_door": [20.38, 21.52]},
+    {"id": "F1-ELEV-2B", "type": "elevator", "label": "8", "x": 22.635, "y": 21.52, "width": 2.14, "depth": 2.17, "door": [23.705, 23.69], "rear_door": [23.705, 21.52]},
+    {"id": "F1-ELEV-2C", "type": "elevator", "label": "9", "x": 25.965, "y": 21.52, "width": 2.14, "depth": 2.17, "door": [27.035, 23.69], "rear_door": [27.035, 21.52]},
+    {"id": "F1-ELEV-3A", "type": "elevator", "label": "4", "x": 19.31, "y": 15.05, "width": 2.14, "depth": 2.21, "door": [20.38, 15.05], "rear_door": [20.38, 17.26]},
+    {"id": "F1-ELEV-3B", "type": "elevator", "label": "5", "x": 22.635, "y": 15.05, "width": 2.14, "depth": 2.21, "door": [23.705, 15.05], "rear_door": [23.705, 17.26]},
+    {"id": "F1-ELEV-3C", "type": "elevator", "label": "6", "x": 25.965, "y": 15.05, "width": 2.14, "depth": 2.21, "door": [27.035, 15.05], "rear_door": [27.035, 17.26]},
+    {"id": "F1-ELEV-4A", "type": "elevator", "label": "1", "x": 19.31, "y": 8.31, "width": 2.14, "depth": 2.21, "door": [20.38, 10.52], "rear_door": [20.38, 8.31]},
+    {"id": "F1-ELEV-4B", "type": "elevator", "label": "2", "x": 22.635, "y": 8.31, "width": 2.14, "depth": 2.21, "door": [23.705, 10.52], "rear_door": [23.705, 8.31]},
+    {"id": "F1-ELEV-4C", "type": "elevator", "label": "3", "x": 25.965, "y": 8.31, "width": 2.14, "depth": 2.21, "door": [27.035, 10.52], "rear_door": [27.035, 8.31]}
+  ],
+  "nodes": [
+    {"id": "F1-HIGH-LOBBY-D", "type": "door", "room": "F1-HIGH-LOBBY", "x": 23.7, "y": 25.95},
+    {"id": "F1-HIGH-LOBBY-W", "type": "junction", "x": 22.04, "y": 25.95},
+    {"id": "F1-ELEV-1", "x": 23.7, "y": 28.21, "type": "elevator", "label": "high-rise elevators 7–12"},
+    {"id": "F1-ELEV-2", "x": 23.7, "y": 23.69, "type": "elevator", "label": "high-rise elevators 7–12"},
+    {"id": "F1-LOW-LOBBY-D", "type": "door", "room": "F1-LOW-LOBBY", "x": 23.7, "y": 12.785},
+    {"id": "F1-LOW-LOBBY-W", "type": "junction", "x": 22.04, "y": 12.785},
+    {"id": "F1-ELEV-3", "x": 23.7, "y": 15.05, "type": "elevator", "label": "low-rise elevators 1–6"},
+    {"id": "F1-ELEV-4", "x": 23.7, "y": 10.52, "type": "elevator", "label": "low-rise elevators 1–6"}
+  ],
+  "edges": [
+    {"from": "F1-HIGH-LOBBY-D", "to": "F1-HIGH-LOBBY-W", "accessible": true},
+    {"from": "F1-HIGH-LOBBY-D", "to": "F1-ELEV-1", "accessible": true},
+    {"from": "F1-ELEV-1", "to": "F4-ELEV-1", "accessible": true, "distance": 12, "type": "elevator", "wait_s": 30},
+    {"from": "F1-HIGH-LOBBY-D", "to": "F1-ELEV-2", "accessible": true},
+    {"from": "F1-ELEV-2", "to": "F4-ELEV-2", "accessible": true, "distance": 12, "type": "elevator", "wait_s": 30},
+    {"from": "F1-LOW-LOBBY-D", "to": "F1-LOW-LOBBY-W", "accessible": true},
+    {"from": "F1-LOW-LOBBY-D", "to": "F1-ELEV-3", "accessible": true},
+    {"from": "F1-ELEV-3", "to": "F4-ELEV-3", "accessible": true, "distance": 12, "type": "elevator", "wait_s": 30},
+    {"from": "F1-LOW-LOBBY-D", "to": "F1-ELEV-4", "accessible": true},
+    {"from": "F1-ELEV-4", "to": "F4-ELEV-4", "accessible": true, "distance": 12, "type": "elevator", "wait_s": 30},
+    {"from": "F1-HIGH-LOBBY-W", "to": "F1-LOW-LOBBY-W", "accessible": true}
+  ]
+}

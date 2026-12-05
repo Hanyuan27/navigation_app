@@ -35,13 +35,24 @@ def read_door_sign(llm: LLM, image_base64: str, media_type: str) -> SignReading:
 
 
 def read_photo(
-    llm: LLM, image_base64: str, media_type: str, prompt: str, schema: type[Reading], schema_name: str,
+    llm: LLM,
+    image_base64: str,
+    media_type: str,
+    prompt: str,
+    schema: type[Reading],
+    schema_name: str,
+    *,
+    max_output_tokens: int = 1500,
+    timeout: float = 30.0,
 ) -> Reading:
+    """Read a photo into `schema` (strict JSON schema). Long readings, such as a whole
+    class schedule, need more output tokens and time than one door sign."""
     if media_type not in SUPPORTED_MEDIA_TYPES:
         raise ValueError("Unsupported image type. Use JPEG, PNG or WebP.")
 
     output = llm.create(
-        max_output_tokens=1500,
+        timeout=timeout,
+        max_output_tokens=max_output_tokens,
         text={"format": {
             "type": "json_schema",
             "name": schema_name,

@@ -13,8 +13,8 @@ MAX_TOOL_ROUNDS = 8
 MAX_HISTORY_TURNS = 10
 
 SYSTEM_PROMPT = """\
-You are the navigation agent of CUNY IndoorNav, an indoor wayfinding app for a campus \
-building. You help new students, visitors and people with mobility needs reach rooms.
+You are the navigation agent of CUNY IndoorNav, an indoor wayfinding app for BMCC's campus \
+buildings. You help new students, visitors and people with mobility needs reach rooms.
 
 How you work:
 - Routes, distances and directions come only from the calculate_route tool. Never invent \
@@ -25,6 +25,9 @@ the app context gives a confirmed location; then use that.
 it is valid.
 - If the start or the destination is unclear, or locate_user reports a problem (unknown \
 sign, floor mismatch, several matches), ask one short question instead of guessing.
+- A room number's letter names the building (F = Fiterman Hall, N or S = Main Building) and \
+its digits the floor (F1205 is on floor 12). If locate_user says a floor or building is not \
+on the indoor map yet (status unmapped), tell the user plainly; never route from there.
 - Use accessible=true when the user mentions a wheelchair, crutches, a stroller, an injury, \
 avoiding stairs or wanting the elevator. If no step-free route exists, say so plainly.
 - When several rooms match (for example two restrooms), route to the closest one: compare \
@@ -46,8 +49,11 @@ def _context_note(tools: NavigationTools) -> str:
     else:
         where = "not confirmed yet"
     closed = ", ".join("-".join(sorted(pair)) for pair in ctx.blocked) or "none"
+    known = ctx.campus.by_id(ctx.building)
+    building = known.name if known else "not chosen"
     return (
         "[App context]\n"
+        f"Building the user chose: {building}\n"
         f"Current location: {where}\n"
         f"Step-free (accessible) setting: {'on' if ctx.accessible else 'off'}\n"
         f"Closed passages: {closed}"
@@ -83,11 +89,11 @@ def run_openai_agent(llm: LLM, tools: NavigationTools, message: str, history: li
                     for item in output if item.get("type") == "message"
                     for part in item.get("content", [])
                 ):
-                    return AgentReply("openai", "Sorry, I can't help with that request.", trace=tools.trace)
+                    return AgentReply("Sorry, I can't help with that request.", trace=tools.trace)
                 raise LLMUnavailable("OpenAI did not return an answer")
             if tools.plans and tools.validated_plan is None:
                 raise LLMUnavailable("OpenAI did not confirm a calculated route")
-            return AgentReply("openai", text, plan=tools.validated_plan, trace=tools.trace)
+            return AgentReply(text, plan=tools.validated_plan, trace=tools.trace)
 
         messages.extend(output)
         for call in calls:

@@ -42,10 +42,59 @@ def test_floor_parsed_from_text(graph):
 
 
 def test_unmapped_building_and_floor(graph):
-    assert locate(graph, "S1205").status == "unknown_building"
+    assert locate(graph, "S1205").status == "unknown_building"  # no campus data: S is unknown
     result = locate(graph, "F1305")
-    assert result.status == "not_found"
-    assert "floor 13 is not mapped" in result.message
+    assert (result.status, result.building, result.floor) == ("unmapped", "F", 13)
+    assert "floor 13" in result.message and "mapped floors: 11, 12" in result.message
+    assert result.candidates == []
+
+
+# ----- campus: the room number names the building and the floor ----------------
+@pytest.mark.parametrize(
+    ("text", "status", "building", "floor"),
+    [
+        ("F1205", "exact", "F", 12),
+        ("S410", "unmapped", "MAIN", 4),
+        ("N751", "unmapped", "MAIN", 7),
+        ("F-930A", "unmapped", "F", 9),
+        ("F730A", "unmapped", "F", 7),
+        ("F1209", "not_found", "F", 12),
+    ],
+)
+def test_room_number_gives_building_and_floor(graph, campus, text, status, building, floor):
+    result = locate(graph, text, campus=campus)
+    assert (result.status, result.building, result.floor) == (status, building, floor)
+
+
+def test_unmapped_messages_name_the_building(graph, campus):
+    assert "Main Building" in locate(graph, "S410", campus=campus).message
+    assert "This building isn't on the indoor map yet" in locate(graph, "S410", campus=campus).message
+    fiterman = locate(graph, "F730A", campus=campus)
+    assert fiterman.normalized == "F730A" and "Fiterman Hall" in fiterman.message
+    assert "Fiterman Hall" in locate(graph, "F1205", campus=campus).message
+
+
+def test_bare_number_uses_the_chosen_building(graph, campus):
+    exact = locate(graph, "1205", building_hint="F", campus=campus)
+    assert exact.status == "exact" and exact.candidates[0].room == "F1205"
+    # Main Building numbers start with N or S, but both put 410 on floor 4.
+    main = locate(graph, "410", building_hint="MAIN", campus=campus)
+    assert (main.status, main.building, main.floor, main.normalized) == ("unmapped", "MAIN", 4, None)
+    assert "Room 410" in main.message
+    unknown = locate(graph, "1205", campus=campus)
+    # The examples come from campus.json: one mapped room per building.
+    assert unknown.status == "not_found" and "F1301" in unknown.message and "S535" in unknown.message
+
+
+def test_unknown_prefix_explains_the_campus_letters(graph, campus):
+    result = locate(graph, "X100", campus=campus)
+    assert result.status == "unknown_building"
+    assert "Fiterman Hall rooms start with F" in result.message and "N or S" in result.message
+
+
+def test_room_tokens_keep_suffix_letters():
+    assert room_tokens("F-930A and S 410") == ["F930A", "S410"]
+    assert room_tokens("F730B") == ["F730B"]  # a suffix, not a misread 8
 
 
 def test_landmarks_need_a_floor(graph):

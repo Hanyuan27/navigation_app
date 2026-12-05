@@ -20,11 +20,7 @@ class LLM:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-        self.disabled_reason: str | None = None
-        if settings.agent_mode == "offline":
-            self.disabled_reason = "NAV_AGENT_MODE is offline"
-        elif not self._api_key:
-            self.disabled_reason = "set OPENAI_API_KEY in backend/.env"
+        self.disabled_reason: str | None = None if self._api_key else "set OPENAI_API_KEY in backend/.env"
 
     @property
     def available(self) -> bool:
@@ -34,8 +30,9 @@ class LLM:
     def model(self) -> str:
         return self.settings.model
 
-    def create(self, **params: Any) -> list[dict[str, Any]]:
-        """Return completed output items, keeping provider errors and keys server-side."""
+    def create(self, *, timeout: float = 30.0, **params: Any) -> list[dict[str, Any]]:
+        """Return completed output items, keeping provider errors and keys server-side.
+        `timeout` (seconds) is for the HTTP call; every other parameter goes to OpenAI."""
         if self.disabled_reason:
             raise LLMUnavailable(self.disabled_reason)
 
@@ -44,7 +41,7 @@ class LLM:
                 RESPONSES_URL,
                 headers={"Authorization": f"Bearer {self._api_key}"},
                 json={"model": self.model, "store": False, **params},
-                timeout=30.0,
+                timeout=timeout,
             )
             response.raise_for_status()
             body = response.json()

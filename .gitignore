@@ -15,3 +15,8 @@ dist/
 # OS and editors
 .DS_Store
 Thumbs.db
+
+# Local test output and network-specific QR codes
+pytest-of-*/
+/IndoorNav-expo.png
+/IndoorNav-web.png

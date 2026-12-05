@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from .astar import astar
 from .directions import Step, build_directions
-from .graph import Graph
+from .graph import VERTICAL_KINDS, Graph
 from .validation import RouteValidation, validate_path
 
 
@@ -48,7 +48,8 @@ class RoutePlan:
     def summary(self) -> str:
         minutes = max(1, round(self.walking_seconds / 60))
         if len(self.floors) > 1:
-            via = "elevator" if self.validation.uses_elevator else "stairs"
+            # How the route changes floors, in order: "stairs", "escalator", "elevator and stairs".
+            via = " and ".join(dict.fromkeys(s.kind for s in self.segments if s.kind in VERTICAL_KINDS)) or "stairs"
             floors = f"floor {self.floors[0]} to {self.floors[-1]} by {via}"
         else:
             floors = f"stays on floor {self.floors[0]}"
@@ -57,6 +58,15 @@ class RoutePlan:
 
 def blocked_set(pairs: Iterable[Iterable[str]]) -> set[frozenset[str]]:
     return {frozenset(p) for p in pairs}
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _the(name: str) -> str:
+    """'the Main Building', but 'Fiterman Hall'."""
+    return f"the {name}" if name.split()[-1:] in (["Building"], ["Center"]) else name
 
 
 def _resolve(graph: Graph, ref: str, role: str) -> str:
@@ -75,6 +85,16 @@ def plan_route(
 ) -> RoutePlan:
     start = _resolve(graph, start_ref, "start")
     goal = _resolve(graph, goal_ref, "destination")
+
+    here, there = graph.nodes[start].building, graph.nodes[goal].building
+    if here != there:
+        # Buildings are separate graphs: the indoor map has no outdoor walkways.
+        target = _the(graph.building_name(there))
+        raise RouteError(
+            "no_route",
+            f"{_capital(graph.describe(start))} is in {_the(graph.building_name(here))} and {graph.describe(goal)} is in "
+            f"{target}. Routes stay inside one building: go to {target}, then give the room number on the nearest door there.",
+        )
 
     result = astar(graph, start, goal, accessible=accessible, blocked=blocked)
     if result is None:
