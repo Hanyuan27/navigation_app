@@ -108,3 +108,70 @@ def test_loader_rejects_duplicate_ids(tmp_path):
     )
     with pytest.raises(FloorDataError, match="duplicate node id J1"):
         load_graph(tmp_path)
+
+
+def test_polygon_rooms_load_with_their_bounding_box(tmp_path):
+    # An L-shaped room: the door sits on the inner corner's wall, not on the bounding box.
+    l_room = {"id": "T101", "polygon": [[0, 1], [6, 1], [6, 3], [2, 3], [2, 6], [0, 6]], "entrance": "T101-D"}
+    _write_floor(tmp_path, rooms=[l_room], nodes=[
+        {"id": "J1", "x": 0, "y": 0, "type": "junction"},
+        {"id": "J2", "x": 10, "y": 0, "type": "junction"},
+        {"id": "T101-D", "x": 4, "y": 3, "type": "door", "room": "T101"},
+    ])
+    graph = load_graph(tmp_path)
+    room = graph.rooms["T101"]
+    assert (room.x, room.y, room.width, room.depth) == (0, 1, 6, 5)
+    assert check_graph(graph) == []
+
+
+def test_open_rooms_have_their_entrance_inside(tmp_path):
+    # A lounge without walls: its entrance may be in the middle of it, but not outside it.
+    lounge = {"id": "T-LOUNGE", "name": "Lounge", "type": "lounge", "open": True, "x": 0, "y": 1, "width": 6, "depth": 6, "entrance": "T-LOUNGE-D"}
+    nodes = [
+        {"id": "J1", "x": 0, "y": 0, "type": "junction"},
+        {"id": "J2", "x": 10, "y": 0, "type": "junction"},
+        {"id": "T-LOUNGE-D", "x": 3, "y": 4, "type": "door", "room": "T-LOUNGE"},
+    ]
+    edges = [{"from": "J1", "to": "J2", "distance": 10, "accessible": True}, {"from": "J1", "to": "T-LOUNGE-D", "accessible": True}]
+    _write_floor(tmp_path, rooms=[lounge], nodes=nodes, edges=edges)
+    graph = load_graph(tmp_path)
+    assert graph.rooms["T-LOUNGE"].open and check_graph(graph) == []
+    nodes[2] = {**nodes[2], "x": 9}
+    _write_floor(tmp_path, rooms=[lounge], nodes=nodes, edges=edges)
+    assert "outside the open room" in " | ".join(i.message for i in check_graph(load_graph(tmp_path)))
+
+
+def test_loader_rejects_a_bad_polygon(tmp_path):
+    _write_floor(tmp_path, rooms=[{"id": "T101", "polygon": [[0, 1], [4, 1]], "entrance": "T101-D"}])
+    with pytest.raises(FloorDataError, match="polygon"):
+        load_graph(tmp_path)
+
+
+def test_checks_catch_wrong_floor_numbers_and_accessible_escalators(tmp_path):
+    _write_floor(
+        tmp_path,
+        rooms=[{"id": "T201", "x": 0, "y": 1, "width": 4, "depth": 4, "entrance": "T101-D"}],  # floor 2 number on floor 1
+        edges=[
+            {"from": "J1", "to": "J2", "distance": 10, "accessible": True, "type": "escalator"},
+            {"from": "J1", "to": "T101-D", "accessible": True},
+        ],
+    )
+    messages = " | ".join(i.message for i in check_graph(load_graph(tmp_path)))
+    assert "escalator can never be accessible" in messages
+    assert "its number says floor 2" in messages
+
+
+def test_each_building_is_checked_on_its_own(tmp_path):
+    _write_floor(tmp_path)
+    (tmp_path / "u1.json").write_text(
+        json.dumps({
+            "building": "U",
+            "floor": 1,
+            "rooms": [{"id": "U101", "x": 0, "y": 1, "width": 4, "depth": 4, "entrance": "U101-D"}],
+            "nodes": [{"id": "UJ", "x": 2, "y": 0}, {"id": "U101-D", "x": 2, "y": 1, "type": "door", "room": "U101"}],
+            "edges": [{"from": "UJ", "to": "U101-D", "accessible": True}],
+        }),
+        encoding="utf-8",
+    )
+    # Two separate buildings are fine: routes never leave a building.
+    assert check_graph(load_graph(tmp_path)) == []

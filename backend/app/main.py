@@ -19,6 +19,7 @@ from .localization.vision import read_door_sign
 from .navigation.checks import check_campus, check_graph
 from .navigation.graph import load_graph
 from .navigation.planner import RouteError, blocked_set, plan_route
+from .schedule import check_room, read_schedule
 from .schemas import (
     AgentOut,
     AgentRequest,
@@ -29,17 +30,22 @@ from .schemas import (
     LocateOut,
     LocateRequest,
     PhotoRequest,
+    RoomCheckOut,
+    RoomCheckRequest,
     RoomMatchOut,
     RoomOut,
     SceneLocateOut,
     RoutePlanOut,
     RouteRequest,
+    ScheduleImportOut,
     agent_out,
     building_out,
     locate_out,
     plan_out,
+    room_check_out,
     room_out,
     scene_locate_out,
+    schedule_import_out,
 )
 
 settings = load_settings()
@@ -66,13 +72,15 @@ app.add_middleware(
 
 @app.get("/api/health", response_model=HealthOut)
 def health() -> HealthOut:
+    openai_status = AgentStatus(
+        available=llm.available,
+        model=llm.model if llm.available else None,
+        reason=llm.disabled_reason,
+    )
     return HealthOut(
         status="ok",
-        agent=AgentStatus(
-            available=llm.available,
-            model=llm.model if llm.available else None,
-            reason=llm.disabled_reason,
-        ),
+        agent=openai_status,
+        schedule_photo=openai_status,
         floors=graph.floor_numbers(),
         rooms=len(graph.rooms),
         data_errors=sum(1 for i in data_issues if i.level == "error"),
@@ -92,8 +100,13 @@ def rooms() -> list[RoomOut]:
 
 
 @app.get("/api/rooms/search", response_model=list[RoomMatchOut])
-def search_rooms(q: str = Query(min_length=1, max_length=200)) -> list[RoomMatchOut]:
-    return [RoomMatchOut(room=room_out(m.room), score=m.score, reason=m.reason) for m in find_rooms(graph, q)]
+def search_rooms(
+    q: str = Query(min_length=1, max_length=200),
+    building: str | None = Query(default=None, max_length=40, description="Prefer this building's rooms"),
+    floor: int | None = Query(default=None, ge=-10, le=200, description="The user's floor: its rooms first, then the nearest floors"),
+) -> list[RoomMatchOut]:
+    matches = find_rooms(graph, q, building=building, floor=floor)
+    return [RoomMatchOut(room=room_out(m.room), score=m.score, reason=m.reason) for m in matches]
 
 
 @app.post("/api/route", response_model=RoutePlanOut)
@@ -111,15 +124,17 @@ def locate_text(req: LocateRequest) -> LocateOut:
     return locate_out(locate(graph, req.text, req.floor_hint, req.building_hint, campus))
 
 
-def _check_photo(req: PhotoRequest) -> None:
+TYPE_INSTEAD = "Type the room number on the nearest door instead."
+BY_HAND_INSTEAD = "Add your classes by hand instead."
+
+
+def _check_photo(req: PhotoRequest, instead: str = TYPE_INSTEAD) -> None:
     try:
         base64.b64decode(req.image_base64, validate=True)
     except (binascii.Error, ValueError):
         raise HTTPException(422, "image_base64 is not valid base64") from None
     if not llm.available:
-        raise HTTPException(
-            503, f"Reading photos needs OpenAI ({llm.disabled_reason}). Type the room number on the nearest door instead."
-        )
+        raise HTTPException(503, f"Reading photos needs OpenAI ({llm.disabled_reason}). {instead}")
 
 
 @app.post("/api/locate/image", response_model=LocateOut)
@@ -153,6 +168,26 @@ def locate_scene_photo(req: PhotoRequest) -> SceneLocateOut:
         raise HTTPException(422, str(exc)) from None
     except LLMUnavailable as exc:
         raise HTTPException(503, f"Could not locate the photo: {exc}. Type the room number on the nearest door instead.") from None
+
+
+@app.post("/api/schedule/rooms", response_model=list[RoomCheckOut])
+def schedule_rooms(req: RoomCheckRequest) -> list[RoomCheckOut]:
+    """Check class rooms against the map, in order: on the map (highlight it, route to it),
+    on a floor that is not mapped yet, several matches, or not found. Nothing is stored."""
+    return [room_check_out(check_room(graph, campus, text, req.building_hint)) for text in req.rooms]
+
+
+@app.post("/api/schedule/image", response_model=ScheduleImportOut)
+def schedule_image(req: PhotoRequest) -> ScheduleImportOut:
+    """Photo or screenshot of a class schedule -> OpenAI reads the classes -> each room is
+    checked against the map. The user reviews the classes before adding them."""
+    _check_photo(req, BY_HAND_INSTEAD)
+    try:
+        return schedule_import_out(read_schedule(llm, graph, campus, req.image_base64, req.media_type))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except LLMUnavailable as exc:
+        raise HTTPException(503, f"Could not read the schedule: {exc}. {BY_HAND_INSTEAD}") from None
 
 
 @app.post("/api/agent", response_model=AgentOut)

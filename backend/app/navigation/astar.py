@@ -17,7 +17,7 @@ import math
 from collections.abc import Collection
 from dataclasses import dataclass
 
-from .graph import Edge, Graph
+from .graph import STEP_KINDS, Edge, Graph
 
 # Assumed walking speed from the design doc, used for time estimates.
 WALKING_SPEED_MPS = 1.2
@@ -31,8 +31,10 @@ class RouteResult:
     seconds: float
 
 
-def edge_cost(edge: Edge) -> float:
-    return edge.distance + edge.wait_s * WALKING_SPEED_MPS
+def edge_cost(edge: Edge, in_elevator: bool = False) -> float:
+    # Consecutive elevator edges are one ride through intermediate mapped floors.
+    wait = 0 if in_elevator and edge.kind == "elevator" else edge.wait_s
+    return edge.distance + wait * WALKING_SPEED_MPS
 
 
 def edge_usable(
@@ -42,17 +44,20 @@ def edge_usable(
 ) -> bool:
     """False if the edge is closed, or if accessible mode forbids it.
 
-    Accessible mode never uses stairs, even if an edge is mislabelled.
+    Accessible mode never uses stairs or escalators, even if an edge is mislabelled.
     """
     if edge.blocked or edge.key in blocked:
         return False
-    if accessible and (not edge.accessible or edge.kind == "stairs"):
+    if accessible and (not edge.accessible or edge.kind in STEP_KINDS):
         return False
     return True
 
 
 def route_seconds(edges: list[Edge]) -> float:
-    return sum(e.distance for e in edges) / WALKING_SPEED_MPS + sum(e.wait_s for e in edges)
+    return sum(
+        edge_cost(edge, i > 0 and edges[i - 1].kind == "elevator")
+        for i, edge in enumerate(edges)
+    ) / WALKING_SPEED_MPS
 
 
 def astar(
@@ -76,20 +81,23 @@ def astar(
         return math.dist(graph.nodes[node_id].xyz, target)
 
     tie = itertools.count()  # keeps heap order deterministic on equal costs
-    queue: list[tuple[float, float, int, str]] = [(heuristic(start), 0.0, next(tie), start)]
-    best: dict[str, float] = {start: 0.0}
-    parent: dict[str, tuple[str, Edge]] = {}
+    # Reaching a landing on foot and arriving in the elevator have different onward costs.
+    initial = (start, False)
+    queue = [(heuristic(start), 0.0, next(tie), initial)]
+    best = {initial: 0.0}
+    parent: dict[tuple[str, bool], tuple[tuple[str, bool], Edge]] = {}
 
     while queue:
-        _, cost, _, current = heapq.heappop(queue)
-        if cost > best[current]:
+        _, cost, _, state = heapq.heappop(queue)
+        if cost > best[state]:
             continue  # stale queue entry
+        current, in_elevator = state
 
         if current == goal:
             path, edges = [goal], []
-            while path[-1] != start:
-                prev, edge = parent[path[-1]]
-                path.append(prev)
+            while state != initial:
+                state, edge = parent[state]
+                path.append(state[0])
                 edges.append(edge)
             path.reverse()
             edges.reverse()
@@ -100,10 +108,11 @@ def astar(
             if not edge_usable(edge, accessible, blocked):
                 continue
             neighbor = edge.other(current)
-            new_cost = cost + edge_cost(edge)
-            if new_cost < best.get(neighbor, math.inf):
-                best[neighbor] = new_cost
-                parent[neighbor] = (current, edge)
-                heapq.heappush(queue, (new_cost + heuristic(neighbor), new_cost, next(tie), neighbor))
+            onward = (neighbor, edge.kind == "elevator")
+            new_cost = cost + edge_cost(edge, in_elevator)
+            if new_cost < best.get(onward, math.inf):
+                best[onward] = new_cost
+                parent[onward] = (state, edge)
+                heapq.heappush(queue, (new_cost + heuristic(neighbor), new_cost, next(tie), onward))
 
     return None

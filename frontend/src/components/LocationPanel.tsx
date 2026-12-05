@@ -142,7 +142,7 @@ export default function LocationPanel({ campus, campusId, health, start, pending
 
   const photoReady = health?.agent.available ?? false;
   const chosen = campus.buildings.find((b) => b.id === campusId);
-  const example = chosen?.example_room || campus.buildings[0]?.example_room || "F1205";
+  const example = chosen?.example_room || campus.buildings[0]?.example_room || "F1301";
   const startBuilding = campus.buildings.find((b) => b.id === start?.building);
 
   async function run(label: string, source: LocationSource, task: () => Promise<LocateResult>) {

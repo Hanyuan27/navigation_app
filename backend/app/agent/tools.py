@@ -29,7 +29,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "name": "find_room",
         "description": (
-            "Look up a destination in the building's room database by room number (e.g. 'F1201'), "
+            "Look up a destination in the building's room database by room number (e.g. 'F1304'), "
             "name ('computer lab') or type ('restroom'). Call this whenever the user names a place "
             "they want to reach, before calculating a route. An empty match list means the place "
             "is not on the map: tell the user instead of guessing."
@@ -183,13 +183,23 @@ class NavigationTools:
     def _record(self, tool: str, args: dict[str, Any], ok: bool, summary: str) -> None:
         self.trace.append(TraceEntry(tool, args, ok, summary))
 
+    def _known_location(self) -> bool:
+        return bool(self.ctx.current_location) and self.ctx.graph.find_id(self.ctx.current_location or "") is not None
+
     # ----- the four tools -------------------------------------------------
     def find_room(self, query: str) -> dict[str, Any]:
-        matches = find_rooms(self.ctx.graph, query)
+        # Rooms in the user's building first (routes never leave a building), nearest floors first.
+        here = self.ctx.graph.nodes.get(self.ctx.graph.resolve(self.ctx.current_location)) if self._known_location() else None
+        matches = find_rooms(
+            self.ctx.graph,
+            query,
+            building=here.building if here else self.ctx.building,
+            floor=here.floor if here else None,
+        )
         result: dict[str, Any] = {
             "query": query,
             "matches": [
-                {"room": m.room.id, "name": m.room.name, "type": m.room.type, "floor": m.room.floor}
+                {"room": m.room.id, "name": m.room.name, "type": m.room.type, "floor": m.room.floor, "building": m.room.building}
                 for m in matches
             ],
         }

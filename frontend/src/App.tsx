@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "./api/client";
 import type { AgentResponse, Building, Candidate, EdgePair, Health, MapNode, RoutePlan } from "./types";
 import {
@@ -10,7 +10,9 @@ import {
   type PendingLocation,
   type StartLocation,
 } from "./appTypes";
-import { edgeKey, nodeIndex } from "./lib/geometry";
+import { prefersReducedMotion } from "./lib/a11y";
+import { edgeKey, nodeIndex, roomTitle } from "./lib/geometry";
+import { classRoomIndex, courseName, loadClasses, roomText, saveClasses, type ClassEntry } from "./lib/schedule";
 import { useMediaQuery } from "./lib/useMediaQuery";
 import AgentChat from "./components/AgentChat";
 import BuildingPicker from "./components/BuildingPicker";
@@ -19,6 +21,7 @@ import FloorPlan2D from "./components/FloorPlan2D";
 import Icon from "./components/Icon";
 import LocationPanel from "./components/LocationPanel";
 import RoutePanel from "./components/RoutePanel";
+import SchedulePanel from "./components/SchedulePanel";
 
 // three.js is large: load the 3D view on demand so the panels appear at once.
 const BuildingScene = lazy(() => import("./components/BuildingScene"));
@@ -61,14 +64,16 @@ function Splash({ error }: { error: string | null }) {
   );
 }
 
+const elevatorPreview = window.location.hash === "#fiterman-1";
+
 export default function App() {
   const [building, setBuilding] = useState<Building | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Which campus building the user is in: from the device location, a tap, or a room number.
-  const [campusId, setCampusId] = useState<string | null>(null);
-  const [campusSource, setCampusSource] = useState<CampusSource | null>(null);
+  const [campusId, setCampusId] = useState<string | null>(elevatorPreview ? "F" : null);
+  const [campusSource, setCampusSource] = useState<CampusSource | null>(elevatorPreview ? "manual" : null);
 
   const [start, setStart] = useState<StartLocation | null>(null);
   const [pending, setPending] = useState<PendingLocation | null>(null);
@@ -80,16 +85,45 @@ export default function App() {
   const [routeError, setRouteError] = useState<string | null>(null);
   const [routing, setRouting] = useState(false);
 
-  const [view, setView] = useState<View>(() => (narrowScreen() ? "2d" : "3d"));
+  const [view, setView] = useState<View>(() => (!elevatorPreview && narrowScreen() ? "2d" : "3d"));
   // Once opened, the 3D view stays mounted (paused while hidden): cheaper to
   // switch back, and drei's HTML labels dislike being torn down.
   const [sceneUsed, setSceneUsed] = useState(() => view === "3d");
-  const [floorFilter, setFloorFilter] = useState<number | "all">("all");
+  const [floorFilter, setFloorFilter] = useState<number | "all">(elevatorPreview ? 1 : "all");
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [agentBusy, setAgentBusy] = useState(false);
+  // The user's classes, each bound to its room; saved in this browser only.
+  const [classes, setClasses] = useState<ClassEntry[]>(loadClasses);
+  // A floor the schedule asked to show (Show on map).
+  const [reveal, setReveal] = useState<{ building: string; floor: number } | null>(null);
   // Wide screens show the route beside the map; narrower ones in the side panel.
   const wide = useMediaQuery("(min-width: 1280px)");
+  const plansRef = useRef<HTMLDivElement>(null);
+
+  // Scroll the 2D list of floors to one floor's plan.
+  const scrollToPlan = useCallback((buildingId: string, floor: number) => {
+    const list = plansRef.current;
+    const plan = list?.querySelector<HTMLElement>(`[data-plan="${buildingId}-${floor}"]`);
+    if (!list || !plan) return;
+    const top = list.scrollTop + plan.getBoundingClientRect().top - list.getBoundingClientRect().top - 16;
+    list.scrollTo({ top, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, []);
+
+  // The 2D view lists floors top-down; scroll to the plan of the floor you are on.
+  useEffect(() => {
+    if (view === "2d" && start) scrollToPlan(start.building, start.floor);
+  }, [view, start, floorFilter, campusId, scrollToPlan]);
+
+  // ...or to the floor of a class room the schedule asked to show.
+  useEffect(() => {
+    if (view !== "2d" || !reveal) return;
+    scrollToPlan(reveal.building, reveal.floor);
+    setReveal(null);
+  }, [view, reveal, scrollToPlan]);
+
+  useEffect(() => saveClasses(classes), [classes]);
+  const classRooms = useMemo(() => classRoomIndex(classes), [classes]);
 
   // ----- load the building (the single source for 3D, 2D and routing) -----
   useEffect(() => {
@@ -134,10 +168,23 @@ export default function App() {
     };
   }, [start, goal, accessible, closures]);
 
-  const chooseCampus = useCallback((id: string, source: CampusSource) => {
-    setCampusId(id);
-    setCampusSource(source);
-  }, []);
+  // Step 1. Each building is its own map, so picking another one drops what belongs to
+  // the old one: your location, the destination (and so the route), closures, selection.
+  const chooseCampus = useCallback(
+    (id: string, source: CampusSource) => {
+      setCampusId(id);
+      setCampusSource(source);
+      const elsewhere = (b: string | null | undefined) => !!b && b !== id;
+      setStart((s) => (s && elsewhere(s.building) ? null : s));
+      setPending((p) =>
+        p && elsewhere(p.result.building ?? nodes.get(p.result.candidates[0]?.node ?? "")?.building) ? null : p,
+      );
+      setGoal((g) => (g && elsewhere(rooms.get(g)?.building ?? nodes.get(g)?.building) ? null : g));
+      setSelectedRoom((r) => (r && elsewhere(rooms.get(r)?.building) ? null : r));
+      setClosures((list) => list.filter(([a]) => !elsewhere(nodes.get(a)?.building)));
+    },
+    [nodes, rooms],
+  );
 
   // The letter of a room number decides the building (F1205 -> Fiterman Hall).
   const followRoomBuilding = (buildingId: string | null | undefined) => {
@@ -154,7 +201,10 @@ export default function App() {
 
   const confirmLocation = (c: Candidate, source: LocationSource) => {
     const where = nodes.get(c.node)?.building ?? campusId ?? "";
-    setStart({ node: c.node, label: c.room ?? c.label, floor: c.floor, building: where, source });
+    const room = c.room ? rooms.get(c.room) : undefined;
+    // A room without a number goes by its name, never its map id.
+    const label = room ? (room.numbered ? room.id : room.name) : c.label;
+    setStart({ node: c.node, label, floor: c.floor, building: where, source });
     setPending(null);
     followRoomBuilding(where);
   };
@@ -227,18 +277,73 @@ export default function App() {
   const mappedBuildings = campus.buildings.filter((b) => b.mapped_floors.length > 0);
   const noIndoorMap = campusBuilding !== null && campusBuilding.mapped_floors.length === 0;
 
-  const floors = [...new Set(building.floors.map((f) => f.floor))].sort((a, b) => b - a);
+  // The map shows one building: the chosen one, else the one you are in, else the first mapped one.
+  const mapIds = [...new Set(building.floors.map((f) => f.building))];
+  const shownBuilding =
+    [campusId, start?.building].find((id): id is string => !!id && mapIds.includes(id)) ?? mapIds[0] ?? null;
+  const buildingFloors = building.floors.filter((f) => f.building === shownBuilding);
+  const floors = [...new Set(buildingFloors.map((f) => f.floor))].sort((a, b) => b - a);
+  const floorShown: number | "all" = floorFilter !== "all" && floors.includes(floorFilter) ? floorFilter : "all";
+  const routeBuilding = route ? (nodes.get(route.start)?.building ?? null) : null;
+  const mapNote = mappedBuildings
+    .map((b) => `${b.name} floor${b.mapped_floors.length > 1 ? "s" : ""} ${formatFloors(b.mapped_floors)}`)
+    .join(" and ");
   const goalRoom = goal ? rooms.get(goal) : undefined;
   const goalNode = goal && !goalRoom ? nodes.get(goal) : undefined;
   const goalLabel = goalRoom
-    ? `${goalRoom.id} ${goalRoom.name} · floor ${goalRoom.floor}`
+    ? `${roomTitle(goalRoom)} · floor ${goalRoom.floor}`
     : goalNode
       ? `${capitalize(goalNode.label ?? goalNode.type)} · floor ${goalNode.floor}`
       : goal;
   const selected = selectedRoom ? rooms.get(selectedRoom) : undefined;
-  const shownFloors = building.floors
-    .filter((f) => floorFilter === "all" || f.floor === floorFilter)
+  const selectedCourses = selected ? classRooms.get(selected.id) : undefined;
+  const shownFloors = buildingFloors
+    .filter((f) => floorShown === "all" || f.floor === floorShown)
     .sort((a, b) => b.floor - a.floor);
+  const inShownBuilding = (roomId: string) => rooms.get(roomId)?.building === shownBuilding;
+  const classesHere = [...classRooms.keys()].some(inShownBuilding);
+  // Step 3 quick picks: the user's classes in the building on the map, each room once per course.
+  const classPicks = [
+    ...new Map(
+      classes
+        .filter((c) => c.room && inShownBuilding(c.room))
+        .map((c) => {
+          const label = `${courseName(c)} · ${roomText(c, rooms)}`;
+          return [`${c.room}|${label}`, { room: c.room!, label }] as const;
+        }),
+    ).values(),
+  ];
+
+  // My classes -> Directions: the class room becomes the destination. Without a confirmed
+  // location yet, step 2 asks for the nearest room number.
+  const goToClass = (roomId: string) => {
+    const room = rooms.get(roomId);
+    if (!room) return;
+    if (!campusId) chooseCampus(room.building, "room");
+    setGoal(roomId);
+    setSelectedRoom(null);
+    if (!start) {
+      document.getElementById("where")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.setTimeout(() => document.getElementById("room-input")?.focus(), 350);
+    }
+  };
+
+  // My classes -> Show on map. The map shows one building; it switches only when that
+  // loses nothing (no confirmed location in the other building). Returns a note otherwise.
+  const showClassRoom = (roomId: string): string | null => {
+    const room = rooms.get(roomId);
+    if (!room) return null;
+    if (room.building !== shownBuilding) {
+      if (start && start.building !== room.building) {
+        return `${roomTitle(room)} is on floor ${room.floor} of the other building, ${buildingName(room.building)}. The map shows ${buildingName(start.building)}, where you are. To see it, choose ${buildingName(room.building)} in step 1.`;
+      }
+      chooseCampus(room.building, "room");
+    }
+    setSelectedRoom(roomId);
+    if (floorFilter !== "all" && floorFilter !== room.floor) setFloorFilter(room.floor);
+    setReveal({ building: room.building, floor: room.floor });
+    return null;
+  };
 
   return (
     <div className="app">
@@ -260,8 +365,8 @@ export default function App() {
               {start && start.building === campusBuilding.id && <span className="pill-floor">Floor {start.floor}</span>}
             </span>
           )}
-          <span className="pill demo" title="The indoor floor plans are a fictional demo layout, not the real BMCC floors.">
-            Demo floor plans
+          <span className="pill demo" title={`Indoor maps traced from floor-plan images (${mapNote}). Positions are approximate.`}>
+            Traced floor plans
           </span>
           {health && health.data_errors > 0 && <span className="pill warn">{health.data_errors} data errors</span>}
         </div>
@@ -280,12 +385,15 @@ export default function App() {
             onConfirm={confirmLocation}
           />
           <DestinationPanel
+            key={shownBuilding ?? ""} // another building: drop a search list from the old one
             building={building}
+            buildingId={shownBuilding}
             goal={goal}
             goalLabel={goalLabel}
             start={start}
             accessible={accessible}
             closures={closures}
+            classPicks={classPicks}
             onGoal={setGoal}
             onAccessible={setAccessible}
             onReopenAll={() => setClosures([])}
@@ -293,11 +401,22 @@ export default function App() {
 
           {!wide && <RoutePanel route={route} error={routeError} loading={routing} onLost={handleLost} variant="card" />}
 
+          <SchedulePanel
+            campus={campus}
+            rooms={rooms}
+            health={health}
+            startBuilding={start?.building ?? null}
+            classes={classes}
+            onChange={setClasses}
+            onGo={goToClass}
+            onShow={showClassRoom}
+          />
+
           <AgentChat health={health} messages={chat} busy={agentBusy} onSend={(t) => void sendToAgent(t)} />
 
           <p className="footnote">
-            Demo data: the indoor floors are a fictional layout, not the real BMCC plans. The map, 3D model and routes all
-            come from <code>data/floors/*.json</code>. Building footprint © OpenStreetMap contributors.
+            Indoor maps: {mapNote}, traced from floor-plan images, so positions are approximate. The map, 3D model and
+            routes all come from <code>data/floors/*.json</code>. Building footprint © OpenStreetMap contributors.
           </p>
         </aside>
 
@@ -318,14 +437,21 @@ export default function App() {
                 <Icon name="plan" size={16} /> 2D plan
               </button>
             </div>
-            <div className="segmented" role="group" aria-label="Floors">
-              <button type="button" aria-pressed={floorFilter === "all"} onClick={() => setFloorFilter("all")}>
-                All floors
-              </button>
+            <div className="segmented" role="group" aria-label={`Floors of ${buildingName(shownBuilding ?? "")}`}>
+              {floors.length > 1 && (
+                <button type="button" aria-pressed={floorShown === "all"} onClick={() => setFloorFilter("all")}>
+                  All floors
+                </button>
+              )}
               {floors.map((f) => (
-                <button key={f} type="button" aria-pressed={floorFilter === f} onClick={() => setFloorFilter(f)}>
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={floorShown === f || floors.length === 1}
+                  onClick={() => setFloorFilter(f)}
+                >
                   Floor {f}
-                  {start?.floor === f && (
+                  {start?.floor === f && start.building === shownBuilding && (
                     <span className="you-dot" title="You are on this floor">
                       <span className="visually-hidden"> (you are here)</span>
                     </span>
@@ -334,7 +460,9 @@ export default function App() {
               ))}
             </div>
             <span className="toolbar-hint">
-              {view === "2d" ? "Tap a room to go there · tap a corridor to close it" : "Drag to rotate · scroll to zoom · tap a room"}
+              {view === "2d"
+                ? `Tap a room to go there · tap a corridor to close it${shownFloors.length > 1 ? " · Ctrl + scroll to zoom" : ""}`
+                : "Drag to rotate · scroll to zoom · tap a room"}
             </span>
           </div>
 
@@ -344,12 +472,16 @@ export default function App() {
                 <div className="map-banner" role="note">
                   <Icon name="info" size={16} />
                   <span>
-                    <strong>{campusBuilding.name}</strong> isn't on the indoor map yet. The map shows{" "}
-                    {mappedBuildings
-                      .map((b) => `${b.name} (floor${b.mapped_floors.length > 1 ? "s" : ""} ${formatFloors(b.mapped_floors)})`)
-                      .join(" and ")}
-                    , a fictional demo layout.
+                    <strong>{campusBuilding.name}</strong> isn't on the indoor map yet. Mapped so far: {mapNote}.
                   </span>
+                </div>
+              )}
+
+              {view === "3d" && shownBuilding && (
+                <div className="map-title">
+                  {buildingName(shownBuilding)}
+                  {floorShown !== "all" ? ` · Floor ${floorShown}` : floors.length === 1 ? ` · Floor ${floors[0]}` : ""}
+                  {shownFloors.length === 1 && shownFloors[0].partial && " · Elevator core only"}
                 </div>
               )}
 
@@ -374,10 +506,12 @@ export default function App() {
                     >
                       <BuildingScene
                         building={building}
+                        visibleBuilding={shownBuilding}
                         route={route}
                         startNode={start?.node ?? null}
-                        visibleFloor={floorFilter}
+                        visibleFloor={floorShown}
                         selectedRoom={selectedRoom}
+                        classRooms={classRooms}
                         onRoomClick={setSelectedRoom}
                         active={view === "3d"}
                       />
@@ -387,32 +521,38 @@ export default function App() {
               )}
 
               {view === "2d" && (
-                <div className="plans">
+                <div className="plans" ref={plansRef}>
                   {shownFloors.map((floor) => (
-                    <figure key={`${floor.building}-${floor.floor}`} className="plan">
+                    <figure
+                      key={`${floor.building}-${floor.floor}`}
+                      className="plan"
+                      data-plan={`${floor.building}-${floor.floor}`}
+                    >
                       <figcaption>
                         <span>
-                          Floor {floor.floor} <span className="muted">· {buildingName(floor.building)}</span>
+                          Floor {floor.floor}{floor.partial && " · Elevator core only"} <span className="muted">· {buildingName(floor.building)}</span>
                         </span>
                         <span className="tags">
                           {start?.floor === floor.floor && start.building === floor.building && (
                             <span className="tag start">You are here</span>
                           )}
-                          {route?.floors.includes(floor.floor) && <span className="tag route">On your route</span>}
+                          {routeBuilding === floor.building && route?.floors.includes(floor.floor) && (
+                            <span className="tag route">On your route</span>
+                          )}
                         </span>
                       </figcaption>
-                      <div className="plan-scroll">
-                        <FloorPlan2D
-                          floor={floor}
-                          nodes={nodes}
-                          route={route}
-                          startNode={start?.node ?? null}
-                          selectedRoom={selectedRoom}
-                          closed={closedSet}
-                          onRoomClick={setSelectedRoom}
-                          onToggleClosure={toggleClosure}
-                        />
-                      </div>
+                      <FloorPlan2D
+                        floor={floor}
+                        nodes={nodes}
+                        route={route}
+                        startNode={start?.node ?? null}
+                        selectedRoom={selectedRoom}
+                        classRooms={classRooms}
+                        closed={closedSet}
+                        onRoomClick={setSelectedRoom}
+                        onToggleClosure={toggleClosure}
+                        inList={shownFloors.length > 1}
+                      />
                     </figure>
                   ))}
                 </div>
@@ -428,13 +568,19 @@ export default function App() {
                 <span>
                   <i className="legend-line" /> Route
                 </span>
+                {classesHere && (
+                  <span>
+                    <i className="legend-dot class" /> My classes
+                  </span>
+                )}
               </div>
 
               {selected && (
-                <div className="room-popover" role="dialog" aria-label={`${selected.id} actions`}>
+                <div className="room-popover" role="dialog" aria-label={`${roomTitle(selected)} actions`}>
                   <div className="popover-head">
                     <span>
-                      <strong>{selected.id}</strong> {selected.name}
+                      <strong>{selected.numbered ? selected.id : selected.name}</strong>{" "}
+                      {selected.numbered && selected.name !== selected.id ? selected.name : ""}
                     </span>
                     <button type="button" className="btn-close" onClick={() => setSelectedRoom(null)} aria-label="Close">
                       <Icon name="close" size={16} />
@@ -443,6 +589,11 @@ export default function App() {
                   <p className="popover-meta">
                     Floor {selected.floor} · {buildingName(selected.building)}
                   </p>
+                  {selectedCourses && (
+                    <p className="popover-class">
+                      <Icon name="calendar" size={14} /> Your class: {selectedCourses.join(", ")}
+                    </p>
+                  )}
                   <button
                     type="button"
                     className="btn btn-primary btn-block"

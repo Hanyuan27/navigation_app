@@ -37,6 +37,8 @@ _FLOOR_PATTERNS = [
 ]
 
 _LANDMARKS = {
+    "escalator": ("escalator", None),
+    "扶梯": ("escalator", None),
     "elevator": ("elevator", None),
     "lift": ("elevator", None),
     "电梯": ("elevator", None),
@@ -146,10 +148,20 @@ def _edit_distance(a: str, b: str) -> int:
 
 
 def _candidate(graph: Graph, node_id: str, score: float, reason: str) -> Candidate:
+    """label: 'F1205 Classroom', 'F1301', 'South Lounge' (no number on the door) or 'the elevator'."""
     node = graph.nodes[node_id]
     room = graph.room_at(node_id)
-    label = f"{room.id} {room.name}" if room and room.name != room.id else graph.describe(node_id)
+    if room:
+        label = room.title if room.numbered else room.name
+    else:
+        label = graph.describe(node_id)
     return Candidate(node_id, room.id if room else None, node.floor, label, round(score, 2), reason)
+
+
+def _where(graph: Graph, cand: Candidate) -> str:
+    """The candidate inside a sentence: 'F1205 Classroom', 'the South Lounge', 'the elevator'."""
+    room = graph.rooms.get(cand.room or "")
+    return room.title if room else cand.label
 
 
 def _similar_rooms(graph: Graph, token: str, floor: int | None, limit: int = 3) -> list[Room]:
@@ -184,8 +196,16 @@ def _keywords(text: str) -> list[str]:
     return out
 
 
-def find_rooms(graph: Graph, query: str, limit: int = 5) -> list[RoomMatch]:
-    """Room database lookup by number, name or type (the agent's find_room tool)."""
+def find_rooms(
+    graph: Graph, query: str, limit: int = 5, building: str | None = None, floor: int | None = None
+) -> list[RoomMatch]:
+    """Room database lookup by number, name or type (the agent's find_room tool).
+
+    building: prefer this building's rooms ("restroom" in the Main Building); rooms in
+    other buildings only come back when the building has no match.
+    floor: the user's floor. Among equally good matches, rooms on that floor come
+    first, then the nearest floors, so the limit never drops the restroom next door.
+    """
     matches: dict[str, RoomMatch] = {}
 
     for token in room_tokens(query):
@@ -196,7 +216,8 @@ def find_rooms(graph: Graph, query: str, limit: int = 5) -> list[RoomMatch]:
     bare_numbers = re.findall(r"(?<![A-Za-z0-9])(\d{3,4})(?![0-9])", query)
     for number in bare_numbers:
         for room in graph.rooms.values():
-            if room.id.endswith(number) and room.id not in matches:
+            # "531" finds S531A and S531B too: compare without the suffix letter.
+            if room.numbered and _digits(room.id).endswith(number) and room.id not in matches:
                 matches[room.id] = RoomMatch(room, 0.9, "room number")
 
     words = _keywords(query)
@@ -209,12 +230,27 @@ def find_rooms(graph: Graph, query: str, limit: int = 5) -> list[RoomMatch]:
                 if room.id not in matches or matches[room.id].score < score:
                     matches[room.id] = RoomMatch(room, round(score, 2), "name")
 
-    ranked = sorted(matches.values(), key=lambda m: (-m.score, m.room.floor, m.room.id))
+    def rank(m: RoomMatch) -> tuple[float, int, int, str]:
+        away = abs(m.room.floor - floor) if floor is not None else 0
+        return (-m.score, away, m.room.floor, m.room.id)
+
+    ranked = sorted(matches.values(), key=rank)
+    if building is not None:
+        ranked = [m for m in ranked if m.room.building == building] or ranked
     return ranked[:limit]
 
 
 def _landmark_nodes(graph: Graph, text: str) -> tuple[str, list[str]] | None:
     lowered = text.lower()
+    # A landmark named on the map: "Stair A", "spiral staircase", "north elevator".
+    named: dict[str, list[str]] = {}
+    for node in graph.nodes.values():
+        label = (node.label or "").lower()
+        if node.type in ("stairs", "elevator", "escalator") and len(label) > 3 and label in lowered:
+            named.setdefault(label, []).append(node.id)
+    if named:
+        phrase = max(named, key=len)
+        return phrase, sorted(named[phrase], key=lambda nid: (graph.nodes[nid].floor, nid))
     for phrase, (node_type, side) in _LANDMARKS.items():
         if phrase in lowered:
             nodes = [
@@ -283,7 +319,7 @@ def _complete_number(
         return LocateResult("not_found", query, f"Add the letter from the door sign, e.g. {_examples(campus)}.")
     if len(hinted.room_prefixes) == 1:
         return hinted.room_prefixes[0] + number
-    on_map = [p + number for p in hinted.room_prefixes if graph.find_id(p + number) in graph.rooms]
+    on_map = [p + number for p in hinted.room_prefixes if graph.find_id(p + number) in graph.rooms or _suffix_rooms(graph, p + number)]
     if len(on_map) == 1:
         return on_map[0]
     floor = _floor_of(number)
@@ -300,8 +336,43 @@ def _complete_number(
     )
 
 
+def _suffix_rooms(graph: Graph, token: str) -> list[Room]:
+    """Rooms that differ from the token only by a suffix letter: 'S531' -> S531A, S531B."""
+    return sorted(
+        (r for r in graph.rooms.values() if r.numbered and len(r.id) == len(token) + 1 and r.id.startswith(token)),
+        key=lambda r: r.id,
+    )
+
+
 def _locate_room(graph: Graph, campus: Campus, query: str, token: str, floor_hint: int | None) -> LocateResult:
     key = graph.find_id(token)
+    base = token[:-1] if token[-1].isalpha() else None
+    if key not in graph.rooms and base and graph.find_id(base) in graph.rooms:
+        # F1330C is one of the offices in suite F1330 (Offices 1330A-N).
+        suite = graph.rooms[graph.find_id(base)]
+        cand = _candidate(graph, suite.entrance, 0.9, "suite")
+        return LocateResult(
+            "exact",
+            query,
+            f"{token} is part of {suite.title} on floor {suite.floor} ({_building_name(campus, suite.building)}). "
+            "The map shows the suite's entrance.",
+            token,
+            [cand],
+            building=suite.building,
+            floor=suite.floor,
+        )
+    if key not in graph.rooms and not base and (suffixed := _suffix_rooms(graph, token)):
+        cands = [_candidate(graph, r.entrance, 0.9, "room number") for r in suffixed]
+        return _placed(
+            graph,
+            LocateResult(
+                "ambiguous",
+                query,
+                f"There are several rooms {token}: {', '.join(r.id for r in suffixed)}. Which one is on the sign?",
+                token,
+                cands,
+            ),
+        )
     if key in graph.rooms:
         room = graph.rooms[key]
         cand = _candidate(graph, room.entrance, 1.0, "door sign")
@@ -320,7 +391,7 @@ def _locate_room(graph: Graph, campus: Campus, query: str, token: str, floor_hin
         return LocateResult(
             "exact",
             query,
-            f"You are next to {cand.label} on floor {room.floor} ({name}).",
+            f"You are next to {room.title} on floor {room.floor} ({name}).",
             token,
             [cand],
             building=room.building,
@@ -391,7 +462,7 @@ def locate(
         cands = [_candidate(graph, n, 0.8, "landmark") for n in nodes]
         if len(cands) == 1:
             c = cands[0]
-            return _placed(graph, LocateResult("exact", query, f"You are at {c.label} on floor {c.floor}.", phrase, cands))
+            return _placed(graph, LocateResult("exact", query, f"You are at {_where(graph, c)} on floor {c.floor}.", phrase, cands))
         return _placed(
             graph,
             LocateResult(
@@ -399,12 +470,12 @@ def locate(
             ),
         )
 
-    rooms = find_rooms(graph, query, limit=3)
+    rooms = find_rooms(graph, query, limit=3, building=hinted.id if hinted else None, floor=floor_hint)
     if rooms:
         cands = [_candidate(graph, m.room.entrance, m.score, "room name") for m in rooms]
         status = "exact" if len(cands) == 1 else "ambiguous"
         message = (
-            f"You are near {cands[0].label} on floor {cands[0].floor}."
+            f"You are near {_where(graph, cands[0])} on floor {cands[0].floor}."
             if status == "exact"
             else "Several rooms match. Which one are you next to?"
         )

@@ -13,9 +13,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .graph import Edge, Graph
+from .graph import LANDMARK_TYPES, Edge, Graph
 
-STUB_MAX_M = 3.0  # door/stairs/elevator connector treated as "step into the corridor"
+STUB_MAX_M = 4.5  # door/stairs/elevator connector treated as "step into the corridor" (wide halls too)
+MOVER_TYPES = ("stairs", "elevator", "escalator")
 NEARBY_M = 5.0  # whole route this short: "just across the corridor"
 TURN_DEG = 35.0
 BACK_DEG = 150.0
@@ -87,6 +88,19 @@ def _join(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+def _sentence(text: str) -> str:
+    """Capitalize a sentence that starts with a name: 'the South Lounge is ...' -> 'The South Lounge is ...'."""
+    return text[:1].upper() + text[1:]
+
+
+def _door_signs(graph: Graph, building: str, floor: int) -> str | None:
+    """'Door signs on floor 5 start with N5 or S5.' from the room numbers on that floor."""
+    prefixes = sorted({r.id[0] for r in graph.rooms.values() if r.building == building and r.floor == floor and r.numbered})
+    if not prefixes:
+        return None
+    return f"Door signs on floor {floor} start with {' or '.join(p + str(floor) for p in prefixes)}."
+
+
 def _landmarks(
     graph: Graph, leg: list[_Seg], heading: tuple[float, float], skip_nodes: set[str], skip_rooms: set[str]
 ) -> tuple[list[_Landmark], list[_Landmark]]:
@@ -100,12 +114,12 @@ def _landmarks(
             if edge.vertical:
                 continue
             other = graph.nodes[edge.other(seg.b)]
-            if other.id in skip_nodes or other.type not in ("door", "stairs", "elevator"):
+            if other.id in skip_nodes or other.type not in LANDMARK_TYPES:
                 continue
             room = graph.room_at(other.id)
             if room is not None and room.id in skip_rooms:
                 continue
-            name = room.id if room else graph.describe(other.id)
+            name = graph.describe(other.id)
             if name in seen:
                 continue
             seen.add(name)
@@ -117,7 +131,7 @@ def _landmarks(
 def _next_landmark(graph: Graph, rest: list[str]) -> str | None:
     """The first door, stairs or elevator still ahead on the path: something to walk toward."""
     for node_id in rest:
-        if graph.nodes[node_id].type in ("door", "stairs", "elevator"):
+        if graph.nodes[node_id].type in LANDMARK_TYPES:
             return graph.describe(node_id)
     return None
 
@@ -136,7 +150,7 @@ def build_directions(graph: Graph, path: list[str], edges: list[Edge]) -> list[S
     total = sum(e.distance for e in edges)
     if total <= NEARBY_M and not any(e.vertical for e in edges):
         steps.append(
-            Step("arrive", f"{goal_name} is just across the corridor ({_meters(total)}).", goal.floor, goal.id, total)
+            Step("arrive", _sentence(f"{goal_name} is just across the corridor ({_meters(total)})."), goal.floor, goal.id, total)
         )
         return steps
 
@@ -145,15 +159,18 @@ def build_directions(graph: Graph, path: list[str], edges: list[Edge]) -> list[S
         for a, b, e in zip(path, path[1:], edges)
     ]
     on_path = set(path)
-    skip_rooms = {r.id for r in (graph.room_at(start.id), graph.room_at(goal.id)) if r}
+    goal_room = graph.room_at(goal.id)
+    skip_rooms = {r.id for r in (graph.room_at(start.id), goal_room) if r}
 
     def is_arrival_stub(k: int) -> bool:
+        # An open room (a lounge without walls) is not "on your left": the route ends inside it.
         s = segs[k]
         return (
             k == len(segs) - 1
             and not s.edge.vertical
             and s.length <= STUB_MAX_M
             and graph.nodes[s.b].type == "door"
+            and not (goal_room is not None and goal_room.open)
         )
 
     heading: tuple[float, float] | None = None  # None = we don't know which way the user faces
@@ -175,7 +192,7 @@ def build_directions(graph: Graph, path: list[str], edges: list[Edge]) -> list[S
                     low.floor,
                     seg.a,
                     sum(s.length for s in segs[i : j + 1]),
-                    f"Door signs on floor {high.floor} start with {high.building}{high.floor}.",
+                    _door_signs(graph, high.building, high.floor),
                 )
             )
             heading, carry = None, 0.0
@@ -185,14 +202,14 @@ def build_directions(graph: Graph, path: list[str], edges: list[Edge]) -> list[S
         if heading is not None and is_arrival_stub(i):
             side = _side(heading, seg.vec)
             where = "straight ahead" if side == "ahead" else f"on your {side}"
-            steps.append(Step("arrive", f"{goal_name} is {where}.", goal.floor, seg.a, seg.length))
+            steps.append(Step("arrive", _sentence(f"{goal_name} is {where}."), goal.floor, seg.a, seg.length))
             i += 1
             continue
 
         is_stub = (
             heading is None
             and seg.length <= STUB_MAX_M
-            and graph.nodes[seg.a].type in ("door", "stairs", "elevator")
+            and graph.nodes[seg.a].type in LANDMARK_TYPES
             and i + 1 < len(segs)
             and not segs[i + 1].edge.vertical
         )
@@ -216,7 +233,7 @@ def build_directions(graph: Graph, path: list[str], edges: list[Edge]) -> list[S
         passed, at_end = _landmarks(graph, leg, leg_heading, on_path, skip_rooms)
         names = [m.name for m in passed[:2]]
         end = graph.nodes[leg[-1].b]
-        entering = end.type in ("stairs", "elevator") and j + 1 < len(segs) and segs[j + 1].edge.vertical
+        entering = end.type in MOVER_TYPES and j + 1 < len(segs) and segs[j + 1].edge.vertical
 
         if heading is None:
             if names:
@@ -239,6 +256,11 @@ def build_directions(graph: Graph, path: list[str], edges: list[Edge]) -> list[S
                     "right": "Turn right and walk",
                 }
                 text = f"{lead[turn]} {_meters(length)}" + (f", past {_join(names)}." if names else ".")
+
+        # The way leads through another room (the Writing Center is inside S510).
+        through = [graph.room_at(s.b) for s in leg if s.b != goal.id and graph.nodes[s.b].type == "door"]
+        if through := [r.title for r in through if r is not None]:
+            text = f"{text[:-1]}, through {_join(through)}."
 
         checkpoint = None
         sided = next((m for m in passed if m.side in ("left", "right")), None)

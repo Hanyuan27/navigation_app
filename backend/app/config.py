@@ -40,8 +40,10 @@ class Settings:
 
 def load_settings() -> Settings:
     _load_dotenv(BACKEND_DIR / ".env")
+    # Vite dev server (frontend) and Expo web (mobile, `npm start` then w).
     origins = os.environ.get(
-        "NAV_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+        "NAV_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8081,http://127.0.0.1:8081",
     )
     return Settings(
         data_dir=Path(os.environ.get("NAV_DATA_DIR", str(DEFAULT_DATA_DIR))),

@@ -16,9 +16,9 @@ interface Props {
 }
 
 const EXAMPLES = [
-  "I'm at F1205, take me to F1201",
-  "From F1112 to the computer lab without stairs",
-  "Where is the nearest restroom?",
+  "I'm at F1301, take me to the Men's Restroom",
+  "From S531A to the Writing Center",
+  "I'm at N599, where is the nearest restroom?",
 ];
 
 export default function AgentChat({ health, messages, busy, onSend }: Props) {
@@ -159,7 +159,7 @@ export default function AgentChat({ health, messages, busy, onSend }: Props) {
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={available ? "e.g. Take me to F1201 without stairs" : "Assistant unavailable"}
+              placeholder={available ? "e.g. Take me to F1304 without stairs" : "Assistant unavailable"}
               aria-label="Message the assistant"
               maxLength={1000}
               autoComplete="off"

@@ -5,9 +5,11 @@ import type {
   Health,
   LocateResult,
   Room,
+  RoomCheck,
   RoomMatch,
   RoutePlan,
   RouteRequest,
+  ScheduleImport,
 } from "../types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -36,7 +38,14 @@ export const api = {
   health: () => request<Health>("/health"),
   building: () => request<Building>("/building"),
   rooms: () => request<Room[]>("/rooms"),
-  searchRooms: (q: string) => request<RoomMatch[]>(`/rooms/search?q=${encodeURIComponent(q)}`),
+  // building: prefer that building's rooms (routes stay inside one building).
+  // building: the building on the map; floor: the user's floor (its rooms come first).
+  searchRooms: (q: string, building?: string | null, floor?: number | null) =>
+    request<RoomMatch[]>(
+      `/rooms/search?q=${encodeURIComponent(q)}${building ? `&building=${encodeURIComponent(building)}` : ""}${
+        floor != null ? `&floor=${floor}` : ""
+      }`,
+    ),
   route: (body: RouteRequest) => post<RoutePlan>("/route", body),
   // buildingHint: the campus building the user chose; completes a number typed without its letter.
   locate: (text: string, buildingHint: string | null = null) =>
@@ -44,4 +53,9 @@ export const api = {
   locateImage: (imageBase64: string, mediaType: string, buildingHint: string | null = null) =>
     post<LocateResult>("/locate/image", { image_base64: imageBase64, media_type: mediaType, building_hint: buildingHint }),
   agent: (body: AgentRequest) => post<AgentResponse>("/agent", body),
+  // Class schedule: the server checks rooms and reads photos; it stores nothing.
+  checkRooms: (rooms: string[], buildingHint: string | null = null) =>
+    post<RoomCheck[]>("/schedule/rooms", { rooms, building_hint: buildingHint }),
+  readSchedule: (imageBase64: string, mediaType: string) =>
+    post<ScheduleImport>("/schedule/image", { image_base64: imageBase64, media_type: mediaType }),
 };

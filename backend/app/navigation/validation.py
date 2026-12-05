@@ -2,7 +2,7 @@
 
 Used by the agent's validate_route tool and, as a safety net, on every
 route the API returns. A path is valid only if every hop is a real edge,
-nothing on it is closed, and an accessible route never uses stairs.
+nothing on it is closed, and an accessible route never uses stairs or escalators.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass, field
 
-from .graph import Graph
+from .graph import STEP_KINDS, Graph
 
 
 @dataclass
@@ -51,10 +51,10 @@ def validate_path(
             continue
         if edge.blocked or edge.key in blocked:
             issues.append(f"The way between {graph.describe(a)} and {graph.describe(b)} is closed.")
-        if edge.kind == "stairs":
+        if edge.kind in STEP_KINDS:
             uses_stairs = True
             if accessible:
-                issues.append(f"Accessible route uses stairs between {a} and {b}.")
+                issues.append(f"Accessible route uses {edge.kind} between {a} and {b}.")
         elif accessible and not edge.accessible:
             issues.append(f"Accessible route uses a non-accessible passage between {a} and {b}.")
         if edge.kind == "elevator":

@@ -2,21 +2,30 @@ import { useMemo, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { Building, EdgePair, Room } from "../types";
 import type { StartLocation } from "../appTypes";
+import { roomTitle } from "../lib/geometry";
 import Icon from "./Icon";
 
 // Step 3: where to? Accepts a room number or a description ("restroom",
-// "tutoring"). Several equally good matches are ranked by walking time.
+// "tutoring"). Several equally good matches are ranked by walking time. The
+// rooms of the user's classes in this building are one tap away.
 
 interface Props {
   building: Building;
+  buildingId: string | null; // the building on the map: routes stay inside one building
   goal: string | null;
   goalLabel: string | null;
   start: StartLocation | null;
   accessible: boolean;
   closures: EdgePair[];
+  classPicks: ClassPick[]; // the user's classes in this building
   onGoal: (ref: string | null) => void;
   onAccessible: (on: boolean) => void;
   onReopenAll: () => void;
+}
+
+export interface ClassPick {
+  room: string; // room id
+  label: string; // "MAT 206 · F1304"
 }
 
 interface Option {
@@ -27,18 +36,30 @@ interface Option {
 }
 
 export default function DestinationPanel(props: Props) {
-  const { building, goal, goalLabel, start, accessible, closures, onGoal, onAccessible, onReopenAll } = props;
+  const { building, buildingId, goal, goalLabel, start, accessible, closures, classPicks, onGoal, onAccessible, onReopenAll } =
+    props;
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<Option[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const rooms = useMemo(() => building.floors.flatMap((f) => f.rooms), [building]);
-  // Quick picks: the distinct non-classroom places in the data (restrooms, labs, offices...).
+  const rooms = useMemo(
+    () => building.floors.filter((f) => buildingId === null || f.building === buildingId).flatMap((f) => f.rooms),
+    [building, buildingId],
+  );
+  // Quick picks: the named places in this building (restrooms, labs, offices...), each once.
   const quickPicks = useMemo(
-    () => [...new Set(rooms.filter((r) => r.type !== "classroom").map((r) => r.name))].slice(0, 8),
+    () =>
+      [
+        ...new Set(
+          rooms
+            .filter((r) => r.type !== "classroom" && r.type !== "room" && r.name && r.name !== r.id)
+            .map((r) => r.label ?? r.name),
+        ),
+      ].slice(0, 8),
     [rooms],
   );
+  const example = rooms.find((r) => r.numbered)?.id ?? "F1301";
 
   const choose = (id: string) => {
     onGoal(id);
@@ -52,16 +73,19 @@ export default function DestinationPanel(props: Props) {
     if (!text) return;
     setError(null);
     setOptions(null);
-    const exact = rooms.find((r) => r.id.toLowerCase() === text.toLowerCase());
-    if (exact) {
-      choose(exact.id);
+    const lowered = text.toLowerCase();
+    // A name can repeat on every floor ("Men's Restroom"): then rank them below instead.
+    const exact = rooms.filter((r) => r.id.toLowerCase() === lowered || (!r.numbered && r.name.toLowerCase() === lowered));
+    if (exact.length === 1) {
+      choose(exact[0].id);
       return;
     }
     setBusy(true);
     try {
-      const found = await api.searchRooms(text);
+      const floor = start && start.building === buildingId ? start.floor : null;
+      const found = await api.searchRooms(text, buildingId, floor);
       if (!found.length) {
-        setError(`No room on the map matches "${text}". Try a room number like F1201, or a word like "restroom".`);
+        setError(`No room on the map matches "${text}". Try a room number like ${example}, or a word like "restroom".`);
         return;
       }
       const best = found.filter((m) => m.score >= found[0].score - 1e-9);
@@ -69,7 +93,9 @@ export default function DestinationPanel(props: Props) {
         choose(best[0].room.id);
         return;
       }
-      let ranked: Option[] = found
+      // Offer only the equally good matches: "Writing Center" on three floors should not
+      // bring in a nearer "Media Center" as the top choice.
+      let ranked: Option[] = best
         .slice(0, 6)
         .map((m) => ({ room: m.room, reason: m.reason, distance: null, seconds: null }));
       if (start) {
@@ -125,7 +151,7 @@ export default function DestinationPanel(props: Props) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 list="room-options"
-                placeholder={goal ? "Change destination…" : "e.g. F1201 or computer lab"}
+                placeholder={goal ? "Change destination…" : `e.g. ${example} or restroom`}
                 autoComplete="off"
                 maxLength={200}
               />
@@ -133,8 +159,8 @@ export default function DestinationPanel(props: Props) {
           </label>
           <datalist id="room-options">
             {rooms.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} · floor {r.floor}
+              <option key={r.id} value={r.numbered ? r.id : r.name}>
+                {r.numbered && r.name ? `${r.name} · ` : ""}floor {r.floor}
               </option>
             ))}
           </datalist>
@@ -142,6 +168,23 @@ export default function DestinationPanel(props: Props) {
             Go
           </button>
         </form>
+
+        {!options && classPicks.length > 0 && (
+          <div className="chips class-picks" role="group" aria-label="Your classes">
+            {classPicks.map((pick) => (
+              <button
+                key={`${pick.room}-${pick.label}`}
+                type="button"
+                className="chip class-chip"
+                aria-pressed={goal === pick.room}
+                onClick={() => choose(pick.room)}
+              >
+                <Icon name="calendar" size={13} />
+                {pick.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {!options && (
           <div className="chips" aria-label="Quick destinations">
@@ -165,7 +208,7 @@ export default function DestinationPanel(props: Props) {
                 onClick={() => choose(o.room.id)}
               >
                 <span className="candidate-label">
-                  {o.room.id} {o.room.name}
+                  {roomTitle(o.room)}
                   {start && i === 0 && o.seconds !== null && <span className="tag ok">nearest</span>}
                 </span>
                 <span className="candidate-meta">
@@ -194,7 +237,7 @@ export default function DestinationPanel(props: Props) {
             <strong>
               <Icon name="accessible" size={16} /> Step-free route
             </strong>
-            <span>Elevators only, never stairs</span>
+            <span>Elevators only, never stairs or escalators</span>
           </span>
         </label>
 

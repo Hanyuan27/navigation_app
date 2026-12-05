@@ -30,8 +30,9 @@ class LLM:
     def model(self) -> str:
         return self.settings.model
 
-    def create(self, **params: Any) -> list[dict[str, Any]]:
-        """Return completed output items, keeping provider errors and keys server-side."""
+    def create(self, *, timeout: float = 30.0, **params: Any) -> list[dict[str, Any]]:
+        """Return completed output items, keeping provider errors and keys server-side.
+        `timeout` (seconds) is for the HTTP call; every other parameter goes to OpenAI."""
         if self.disabled_reason:
             raise LLMUnavailable(self.disabled_reason)
 
@@ -40,7 +41,7 @@ class LLM:
                 RESPONSES_URL,
                 headers={"Authorization": f"Bearer {self._api_key}"},
                 json={"model": self.model, "store": False, **params},
-                timeout=30.0,
+                timeout=timeout,
             )
             response.raise_for_status()
             body = response.json()

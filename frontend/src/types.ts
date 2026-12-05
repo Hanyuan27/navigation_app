@@ -8,33 +8,42 @@ export interface MapNode {
   z: number;
   floor: number;
   building: string;
-  type: string; // door | junction | stairs | elevator | ...
+  type: string; // door | junction | stairs | elevator | escalator
   label: string | null;
   room: string | null;
 }
 
+export type Point = [number, number];
+
 export interface Room {
   id: string;
-  name: string;
+  name: string; // may be empty: then the number is all the door says
   type: string;
   building: string;
   floor: number;
-  x: number; // south-west corner
+  x: number; // bounding box: south-west corner
   y: number;
   width: number; // along x
   depth: number; // along y
+  polygon: Point[] | null; // real outline when the room is not a rectangle
   entrance: string;
+  numbered: boolean; // the id is the number on the door sign; otherwise show the name
+  label: string | null; // short map label ("Restroom"), if different from the name
+  open: boolean; // no walls: a lounge or hall people walk through
 }
 
 export interface Area {
   id: string;
-  type: string;
-  label: string;
+  type: string; // stairs | elevator | escalator | lobby | space
+  label: string; // may be empty (unlabeled on the map)
   x: number;
   y: number;
   width: number;
   depth: number;
-  door: [number, number] | null;
+  polygon: Point[] | null;
+  door: Point | null;
+  rear_door: Point | null;
+  open: boolean; // no walls, such as an elevator lobby
 }
 
 export interface MapEdge {
@@ -42,17 +51,18 @@ export interface MapEdge {
   to: string;
   distance: number;
   accessible: boolean;
-  kind: string; // corridor | stairs | elevator
+  kind: string; // corridor | stairs | elevator | escalator
   blocked: boolean;
   wait_s: number;
 }
 
 export interface Floor {
+  partial: boolean;
   building: string;
   building_name: string;
   floor: number;
   elevation: number;
-  outline: [number, number][];
+  outline: Point[];
   rooms: Room[];
   areas: Area[];
   nodes: MapNode[];
@@ -178,6 +188,39 @@ export interface RoomMatch {
   reason: string;
 }
 
+// ----- class schedule (the schedule itself is saved on the device) -----
+export type Weekday = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
+
+// mapped: one room on the map. unmapped: a real campus room on a floor (or in a building)
+// that is not on the indoor map yet. empty: online, TBA or no room given.
+export type RoomCheckStatus = "mapped" | "ambiguous" | "not_found" | "unmapped" | "invalid" | "empty";
+
+export interface RoomCheck {
+  status: RoomCheckStatus;
+  text: string; // what was checked
+  message: string;
+  number: string | null; // the room number as the map writes it (F1304), when one was recognized
+  room: string | null; // room id on the map when status is mapped
+  building: string | null;
+  floor: number | null; // floor of the room number, also when it is not mapped
+  options: string[]; // room ids to pick from: several matches, or similar numbers
+}
+
+export interface ScheduleClassReading {
+  course: string;
+  title: string;
+  days: Weekday[];
+  start: string; // 24-hour HH:MM, or "" when not known
+  end: string;
+  room: RoomCheck;
+}
+
+export interface ScheduleImport {
+  classes: ScheduleClassReading[];
+  confidence: string; // high | medium | low
+  message: string;
+}
+
 // ----- agent -----
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -213,6 +256,7 @@ export interface AgentResponse {
 export interface Health {
   status: string;
   agent: { available: boolean; model: string | null; reason: string | null };
+  schedule_photo?: Health["agent"];
   floors: number[];
   rooms: number;
   data_errors: number;

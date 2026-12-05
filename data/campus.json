@@ -1,13 +1,13 @@
 {
   "campus": "BMCC (Borough of Manhattan Community College)",
-  "note": "Used only in the browser to suggest which building the user is in from the device location. Coordinates are [latitude, longitude]. Fiterman Hall's outline is its OpenStreetMap building footprint; the Main Building is approximated by a circle around the 199 Chambers Street address point (NYC GeoSearch). Room prefixes come from published BMCC room numbers (F-930A, N-751, S-410). Indoor floor data lives in data/floors/ and is fictional.",
+  "note": "Used only on the user's device (the web app in the browser, the phone app on the phone) to suggest which building the user is in from the device location. Coordinates are [latitude, longitude]. Fiterman Hall's outline is its OpenStreetMap building footprint; the Main Building is approximated by a circle around the 199 Chambers Street address point (NYC GeoSearch). Room prefixes come from published BMCC room numbers (F-930A, N-751, S-410). Indoor floor data lives in data/floors/: Fiterman Hall floor 1 (elevator core only) and floors 4-6, 13 and 14, plus Main Building floors 4-6. Fiterman levels 5 and 6 reuse level 4. All maps are approximate.",
   "buildings": [
     {
       "id": "F",
       "name": "Fiterman Hall",
       "address": "245 Greenwich Street, New York, NY 10007",
       "room_prefixes": ["F"],
-      "example_room": "F1205",
+      "example_room": "F1301",
       "center": [40.7137499, -74.0111528],
       "outline": [
         [40.71367, -74.0115143],
@@ -21,7 +21,7 @@
       "name": "Main Building",
       "address": "199 Chambers Street, New York, NY 10007",
       "room_prefixes": ["N", "S"],
-      "example_room": "S410",
+      "example_room": "S535",
       "center": [40.718857, -74.011849],
       "radius_m": 180
     }

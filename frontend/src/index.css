@@ -918,6 +918,291 @@ input::placeholder {
   color: var(--muted);
 }
 
+/* ---------- my classes (schedule) ---------- */
+.schedule .step-badge {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+.schedule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.schedule-actions > .btn {
+  flex: 1 1 auto;
+}
+.push-right {
+  margin-left: auto;
+}
+button.link.danger {
+  color: var(--red-ink);
+}
+.next-class {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #d9d6fe;
+  border-radius: var(--radius);
+  background: var(--violet-soft);
+}
+.next-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--violet);
+}
+.next-course {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.next-course span {
+  color: var(--ink-2);
+}
+.next-room {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+.next-room .icon {
+  margin-top: 2px;
+  flex: none;
+}
+.next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.next-actions .btn {
+  flex: 1 1 auto;
+}
+.class-days {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.class-day-name {
+  margin-bottom: 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.class-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.class-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.class-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-align: left;
+}
+button.class-main:hover {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+}
+.class-time {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.class-name {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.88rem;
+  line-height: 1.3;
+}
+.class-name strong {
+  font-weight: 650;
+}
+.class-name span {
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.room-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: #f2f4f7;
+  color: var(--ink-2);
+}
+.room-chip.mapped {
+  background: var(--violet);
+  color: #fff;
+}
+.room-chip.empty {
+  font-weight: 500;
+  color: var(--muted);
+}
+.class-form,
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.day-field {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.day-field legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.day-toggles {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.day-toggle {
+  min-height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.day-toggle:hover {
+  border-color: var(--violet);
+}
+.day-toggle[aria-pressed="true"] {
+  border-color: var(--violet);
+  background: var(--violet);
+  color: #fff;
+}
+.room-field {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.room-field::placeholder {
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.schedule-paste {
+  padding: 10px;
+  border: 1px dashed currentColor;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 0.875rem;
+  cursor: text;
+}
+
+.review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.review-item.needs-room {
+  border-color: var(--amber-line);
+}
+.review-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.review-check input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: none;
+  accent-color: var(--violet);
+}
+.review-meta {
+  padding-left: 28px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.room-line {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding-left: 28px;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+.room-line .icon {
+  margin-top: 2px;
+  flex: none;
+}
+.room-line.mapped {
+  color: var(--violet);
+  font-weight: 600;
+}
+.class-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: #d9d6fe;
+  background: var(--violet-soft);
+  color: var(--violet);
+  font-weight: 600;
+}
+.class-chip:hover:not(:disabled),
+.class-chip[aria-pressed="true"] {
+  border-color: var(--violet);
+  background: var(--violet);
+  color: #fff;
+}
+
 /* ---------- route ---------- */
 .route-panel {
   display: flex;
@@ -1303,6 +1588,20 @@ input::placeholder {
   margin-top: 1px;
   color: var(--sky-ink);
 }
+.map-title {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 20;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.85rem;
+  font-weight: 700;
+  pointer-events: none;
+}
 .map-legend {
   position: absolute;
   left: 12px;
@@ -1335,6 +1634,13 @@ input::placeholder {
 .legend-dot.goal {
   background: var(--red);
 }
+.legend-dot.class {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: #a78bfa; /* CLASS_ROOM_COLOR in geometry.ts */
+  box-shadow: inset 0 0 0 2px var(--violet);
+}
 .legend-line {
   width: 18px;
   height: 3px;
@@ -1344,12 +1650,16 @@ input::placeholder {
 .plans {
   height: 100%;
   overflow: auto;
-  padding: 16px 16px 64px;
+  padding: 16px 16px 56px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 .plan {
+  flex: 1 0 360px; /* one floor fills the map; more floors stack and scroll */
+  display: flex;
+  flex-direction: column;
+  min-height: 360px;
   padding: 12px 14px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -1366,9 +1676,6 @@ input::placeholder {
 }
 .plan figcaption .muted {
   font-weight: 500;
-}
-.plan-scroll {
-  overflow-x: auto;
 }
 .room-popover {
   position: absolute;
@@ -1392,29 +1699,66 @@ input::placeholder {
   justify-content: space-between;
   gap: 8px;
 }
+.popover-class {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -2px 0 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--violet);
+}
 .popover-meta {
   font-size: 0.8rem;
   color: var(--muted);
 }
 
-/* ---------- 2D plan (SVG, units are meters) ---------- */
+/* ---------- 2D plan (SVG in meters; strokes in screen pixels) ---------- */
+.plan-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #f3f6fa;
+}
 .plan-svg {
   display: block;
-  width: 100%; /* fits the map area on desktop, so the whole route stays in view */
-  height: auto;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* drag pans and pinch zooms the plan, not the page */
+  cursor: grab;
+}
+.plan-svg:active {
+  cursor: grabbing;
 }
 .plan-svg text {
   pointer-events: none;
   user-select: none;
 }
+.plan-svg .shape,
+.plan-outline,
+.plan-edge-line,
+.plan-route polyline,
+.plan-walker,
+.plan-transfer circle,
+.plan-marker circle {
+  vector-effect: non-scaling-stroke;
+}
 .plan-outline {
   fill: #f8fafc;
   stroke: #667085;
-  stroke-width: 0.25;
+  stroke-width: 2px;
 }
-.plan-area rect {
+.plan-area .shape {
   stroke: #98a2b3;
-  stroke-width: 0.12;
+  stroke-width: 1px;
+}
+/* Open rooms and areas (a lounge, an elevator lobby) have no walls: a light dashed edge. */
+.plan-area.open .shape,
+.plan-room.open .shape {
+  stroke: #b3bdcc;
+  stroke-dasharray: 4 3;
 }
 .plan-area-label,
 .plan-room-name {
@@ -1424,21 +1768,29 @@ input::placeholder {
   cursor: pointer;
   outline: none;
 }
-.plan-room rect {
+.plan-room .shape {
   stroke: #667085;
-  stroke-width: 0.14;
+  stroke-width: 1px;
   transition: filter 0.15s;
 }
-.plan-room:hover rect {
+.plan-room:hover .shape {
   filter: brightness(0.94);
 }
-.plan-room:focus-visible rect {
+.plan-room:focus-visible .shape {
   stroke: var(--brand);
-  stroke-width: 0.4;
+  stroke-width: 3px;
 }
-.plan-room.goal rect {
+.plan-room.goal .shape {
   stroke: var(--red);
-  stroke-width: 0.3;
+  stroke-width: 2.5px;
+}
+.plan-room.class:not(.goal) .shape {
+  stroke: var(--violet);
+  stroke-width: 2.5px;
+}
+.plan-room.class .plan-room-name {
+  fill: #53389e;
+  font-weight: 700;
 }
 .plan-room-id {
   font-weight: 700;
@@ -1446,21 +1798,20 @@ input::placeholder {
 }
 .plan-edge-line {
   stroke: #98a2b3;
-  stroke-width: 0.12;
-  stroke-dasharray: 0.4 0.4;
+  stroke-width: 1px;
+  stroke-dasharray: 4 4;
 }
 .plan-edge.closed .plan-edge-line {
   stroke: var(--red);
-  stroke-width: 0.35;
-  stroke-dasharray: 0.6 0.4;
+  stroke-width: 3px;
+  stroke-dasharray: 6 4;
 }
 .plan-edge-x {
   fill: var(--red);
   font-weight: 700;
 }
 .plan-edge-hit {
-  stroke: transparent;
-  stroke-width: 1.4;
+  stroke: transparent; /* width set inline: wide enough to tap, never wider than the corridor */
   cursor: pointer;
   pointer-events: stroke;
   outline: none;
@@ -1472,7 +1823,7 @@ input::placeholder {
 .plan-route polyline {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 0.55;
+  stroke-width: 5px;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
@@ -1480,30 +1831,28 @@ input::placeholder {
 .plan-walker {
   fill: var(--accent-strong);
   stroke: #fff;
-  stroke-width: 0.15;
+  stroke-width: 1.5px;
   pointer-events: none;
 }
 .plan-transfer circle {
   fill: #fff;
   stroke: var(--violet);
-  stroke-width: 0.25;
+  stroke-width: 2.5px;
 }
 .plan-transfer text {
   fill: var(--violet);
   font-weight: 700;
   paint-order: stroke;
   stroke: #fff;
-  stroke-width: 0.25;
 }
 .plan-marker circle {
   stroke: #fff;
-  stroke-width: 0.25;
+  stroke-width: 2.5px;
 }
 .plan-marker text {
   font-weight: 700;
   paint-order: stroke;
   stroke: #fff;
-  stroke-width: 0.25;
 }
 .plan-marker.start circle {
   fill: var(--green);
@@ -1516,6 +1865,35 @@ input::placeholder {
 }
 .plan-marker.goal text {
   fill: #991b1b;
+}
+.plan-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plan-zoom button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.plan-zoom button:hover {
+  background: var(--canvas);
+}
+.plan-zoom .fit {
+  font-size: 12px;
 }
 
 /* ---------- 3D labels (HTML overlays) ---------- */
@@ -1540,15 +1918,37 @@ input::placeholder {
   font-size: 12px;
   color: #475467;
 }
+/* zoomed far out: room labels would be unreadable specks (BuildingScene LabelDensity) */
+.scene-labels.far .scene-label:not(.goal):not(.class) {
+  visibility: hidden;
+}
 .scene-label.goal {
   border-color: var(--red);
   background: #fff1f1;
+}
+.scene-label.class {
+  border-color: var(--violet);
+  background: #f4f3ff;
+}
+.scene-label.class span {
+  color: #53389e;
+  font-weight: 700;
+}
+.scene-label.cab {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 24px;
+  font-weight: 800;
+  color: #12283f;
 }
 .scene-label.area {
   color: #7c2d12;
   background: rgba(255, 247, 237, 0.94);
 }
 .scene-floor-tag {
+  transform: translate(6px, 6px); /* hangs from the floor's south-west corner */
   padding: 3px 10px;
   border-radius: 999px;
   background: var(--brand);
@@ -1600,9 +2000,6 @@ input::placeholder {
   }
   .toolbar-hint {
     display: none;
-  }
-  .plan-svg {
-    min-width: 560px; /* phones scroll the plan sideways instead of shrinking the labels */
   }
 }
 @media (max-width: 480px) {

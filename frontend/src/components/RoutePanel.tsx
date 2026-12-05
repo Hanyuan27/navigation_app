@@ -116,7 +116,8 @@ export default function RoutePanel({ route, error, loading, onLost, variant }: P
               </span>
             )}
             {route.validation.uses_elevator && <span className="tag">Elevator</span>}
-            {route.validation.uses_stairs && <span className="tag warn">Stairs</span>}
+            {route.segments.some((s) => s.kind === "escalator") && <span className="tag warn">Escalator</span>}
+            {route.segments.some((s) => s.kind === "stairs") && <span className="tag warn">Stairs</span>}
           </div>
 
           <ol className="timeline">

@@ -82,7 +82,8 @@ def test_bare_number_uses_the_chosen_building(graph, campus):
     assert (main.status, main.building, main.floor, main.normalized) == ("unmapped", "MAIN", 4, None)
     assert "Room 410" in main.message
     unknown = locate(graph, "1205", campus=campus)
-    assert unknown.status == "not_found" and "F1205" in unknown.message and "S410" in unknown.message
+    # The examples come from campus.json: one mapped room per building.
+    assert unknown.status == "not_found" and "F1301" in unknown.message and "S535" in unknown.message
 
 
 def test_unknown_prefix_explains_the_campus_letters(graph, campus):
