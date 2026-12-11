@@ -11,10 +11,12 @@ import {
   formatClock,
   newId,
   placeFrom,
+  placeText,
   roomText,
   timeRange,
   upcomingClass,
   whenText,
+  whereText,
   WEEKDAYS,
   type ClassEntry,
   type ClassPlace,
@@ -52,20 +54,6 @@ type Mode =
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** Where the class is, without its room: "floor 13 · Fiterman Hall", "floor 7 · Main Building · not on the map yet". */
-function whereText(entry: ClassPlace, campus: Campus): string {
-  if (entry.status === "empty") return "no room on the map";
-  const building = campus.buildings.find((b) => b.id === entry.building)?.name ?? (entry.building ? `Building ${entry.building}` : "");
-  const parts = [entry.floor !== null ? `floor ${entry.floor}` : "", building].filter(Boolean);
-  return parts.join(" · ") + (entry.status === "unmapped" ? " · not on the map yet" : "");
-}
-
-/** "F1304 · floor 13 · Fiterman Hall", "Online · no room on the map". */
-function placeText(entry: ClassPlace, rooms: Map<string, Room>, campus: Campus): string {
-  if (entry.status === "empty" && !entry.roomText) return "No room";
-  return `${roomText(entry, rooms)} · ${whereText(entry, campus)}`;
-}
-
 function sameClass(a: ClassEntry, b: ClassEntry): boolean {
   return (
     courseName(a).trim().toLowerCase() === courseName(b).trim().toLowerCase() &&
@@ -77,7 +65,7 @@ function sameClass(a: ClassEntry, b: ClassEntry): boolean {
 }
 
 /** What the room check found, with the rooms to pick from when it found several or a near miss. */
-function RoomIssue({ check, rooms, onPick }: { check: RoomCheck; rooms: Map<string, Room>; onPick: (room: Room) => void }) {
+export function RoomIssue({ check, rooms, onPick }: { check: RoomCheck; rooms: Map<string, Room>; onPick: (room: Room) => void }) {
   const options = check.options.map((id) => rooms.get(id)).filter((r): r is Room => r !== undefined);
   return (
     <div className={`result-card tone-${check.status === "invalid" ? "error" : "warn"}`} role="status" aria-live="polite">

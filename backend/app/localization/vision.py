@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from ..llm import LLM, LLMUnavailable, output_text
 
 SUPPORTED_MEDIA_TYPES = ("image/jpeg", "image/png", "image/webp")
+PDF = "application/pdf"  # only where a caller allows it: syllabi are often shared as PDFs
 Reading = TypeVar("Reading", bound=BaseModel)
 
 SIGN_PROMPT = (
@@ -44,10 +45,18 @@ def read_photo(
     *,
     max_output_tokens: int = 1500,
     timeout: float = 30.0,
+    pdf: bool = False,
 ) -> Reading:
-    """Read a photo into `schema` (strict JSON schema). Long readings, such as a whole
-    class schedule, need more output tokens and time than one door sign."""
-    if media_type not in SUPPORTED_MEDIA_TYPES:
+    """Read a photo (or, with pdf=True, a PDF) into `schema` (strict JSON schema). Long
+    readings, such as a whole class schedule, need more output tokens and time than one
+    door sign."""
+    if pdf and media_type == PDF:
+        document = {"type": "input_file", "filename": "document.pdf", "file_data": f"data:{PDF};base64,{image_base64}"}
+    elif media_type in SUPPORTED_MEDIA_TYPES:
+        document = {"type": "input_image", "image_url": f"data:{media_type};base64,{image_base64}", "detail": "high"}
+    elif pdf:
+        raise ValueError("Unsupported file type. Use a JPEG, PNG or WebP image, or a PDF.")
+    else:
         raise ValueError("Unsupported image type. Use JPEG, PNG or WebP.")
 
     output = llm.create(
@@ -62,10 +71,7 @@ def read_photo(
         input=[
             {
                 "role": "user",
-                "content": [
-                    {"type": "input_image", "image_url": f"data:{media_type};base64,{image_base64}", "detail": "high"},
-                    {"type": "input_text", "text": prompt},
-                ],
+                "content": [document, {"type": "input_text", "text": prompt}],
             }
         ],
     )

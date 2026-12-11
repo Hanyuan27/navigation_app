@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { Circle, G, Path, Rect, Text as SvgText } from "react-native-svg";
-import { CLASS_ROOM_COLOR, GOAL_COLOR, roomColor, SELECTED_COLOR } from "../lib/geometry";
+import { CLASS_ROOM_COLOR, GOAL_COLOR, OFFICE_ROOM_COLOR, roomColor, SELECTED_COLOR } from "../lib/geometry";
 import type { Point } from "../lib/types";
 import { useTheme } from "../theme";
 import { IconButton } from "./ui";
@@ -24,11 +24,19 @@ export function pointsOf(points: Point[]): string {
 /** Rough label width in pixels (system sans, semibold). */
 export const textWidth = (text: string, fontSize: number) => text.length * fontSize * 0.6;
 
-/** Room fill: destination, then the selected room, then your classes, then the room type. */
-export function fillFor(roomId: string, type: string, goal: string | null | undefined, selected: string | null | undefined, isClass: boolean) {
+/** Room fill: destination, then the selected room, then your classes, then your professors' offices, then the room type. */
+export function fillFor(
+  roomId: string,
+  type: string,
+  goal: string | null | undefined,
+  selected: string | null | undefined,
+  isClass: boolean,
+  isOffice = false,
+) {
   if (roomId === goal) return GOAL_COLOR;
   if (roomId === selected) return SELECTED_COLOR;
   if (isClass) return CLASS_ROOM_COLOR;
+  if (isOffice) return OFFICE_ROOM_COLOR;
   return roomColor(type);
 }
 
@@ -144,11 +152,12 @@ export function MapControls({
   );
 }
 
-export function MapLegend({ classes, route }: { classes: boolean; route: boolean }) {
+export function MapLegend({ classes, offices = false, route }: { classes: boolean; offices?: boolean; route: boolean }) {
   const t = useTheme();
   const items: [string, string][] = [];
   if (route) items.push(["You", START_COLOR], ["Destination", GOAL_PIN_COLOR], ["Route", t.c.accent]);
   if (classes) items.push(["My classes", CLASS_ROOM_COLOR]);
+  if (offices) items.push(["Professors' offices", OFFICE_ROOM_COLOR]);
   if (!items.length) return null;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }} accessible accessibilityLabel={`Legend: ${items.map((i) => i[0]).join(", ")}`}>

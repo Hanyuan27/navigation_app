@@ -1,5 +1,5 @@
 // The map of one building: a 2D plan per floor, or all floors stacked. Your
-// classrooms are violet; tap a room for directions.
+// classrooms are violet, your professors' offices teal; tap a room for directions.
 
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { MapLegend } from "../../components/mapParts";
 import { Button, Card, Chip, IconButton, Row, Segmented, TabScreen, Txt } from "../../components/ui";
 import { confirmAction } from "../../lib/device";
 import { formatDuration, roomTitle } from "../../lib/geometry";
+import { professorName, slotText } from "../../lib/professors";
 import { useApp } from "../../state/AppState";
 
 type Mode = "2d" | "3d";
@@ -36,10 +37,12 @@ export default function MapTab() {
   const stack = stackFloor !== "all" && floorNums.includes(stackFloor) ? floors.filter((f) => f.floor === stackFloor) : floors;
   const selected = app.selectedRoom ? app.rooms.get(app.selectedRoom) : undefined;
   const courses = selected ? app.classRooms.get(selected.id) : undefined;
+  const offices = selected ? app.professors.filter((p) => p.room === selected.id) : [];
   const route = app.route && app.nodes.get(app.route.start)?.building === id ? app.route : null;
   const start = app.start?.building === id ? app.start.node : null;
   const mapped = app.campus.buildings.filter((b) => b.mapped_floors.length > 0);
   const classesHere = [...app.classRooms.keys()].some((roomId) => app.rooms.get(roomId)?.building === id);
+  const officesHere = [...app.officeRooms.keys()].some((roomId) => app.rooms.get(roomId)?.building === id);
   const focus = app.mapFocus && app.mapFocus.room === app.selectedRoom ? app.mapFocus : null;
 
   const pickBuilding = (next: string) => {
@@ -104,6 +107,7 @@ export default function MapTab() {
             goal={app.goal}
             selectedRoom={app.selectedRoom}
             classRooms={app.classRooms}
+            officeRooms={app.officeRooms}
             focusRoom={focus && selected?.floor === floor.floor ? focus.room : null}
             onRoomPress={(room) => app.setSelectedRoom(room.id === app.selectedRoom ? null : room.id)}
             style={{ flex: 1 }}
@@ -119,6 +123,7 @@ export default function MapTab() {
             goal={app.goal}
             selectedRoom={app.selectedRoom}
             classRooms={app.classRooms}
+            officeRooms={app.officeRooms}
             onRoomPress={(room) => app.setSelectedRoom(room.id === app.selectedRoom ? null : room.id)}
             extraControls={<IconButton icon="rotate" label="Turn the view" onPress={() => setRotation((r) => (r + 1) % 4)} size={40} />}
             style={{ flex: 1 }}
@@ -142,6 +147,16 @@ export default function MapTab() {
                     {`Your class: ${courses.join(", ")}`}
                   </Txt>
                 ) : null}
+                {offices.map((p) => (
+                  <View key={p.id}>
+                    <Txt size={14} weight="600" color={c.tealInk}>
+                      {`Office of ${professorName(p)}${p.course && p.name ? ` (${p.course})` : ""}`}
+                    </Txt>
+                    <Txt size={13} color={c.ink2}>
+                      {p.hours.length ? `Office hours: ${p.hours.map(slotText).join("; ")}` : "Office hours not set"}
+                    </Txt>
+                  </View>
+                ))}
               </View>
               <IconButton icon="close" label="Close" onPress={() => app.setSelectedRoom(null)} size={40} />
             </Row>
@@ -162,7 +177,7 @@ export default function MapTab() {
             </Row>
           </Card>
         ) : null}
-        <MapLegend classes={classesHere} route={!!route} />
+        <MapLegend classes={classesHere} offices={officesHere} route={!!route} />
         <Txt size={12} muted>
           Traced from floor plans: shapes and distances are approximate.
         </Txt>

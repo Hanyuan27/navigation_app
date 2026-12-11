@@ -1,7 +1,7 @@
 // App state shared by every screen. It follows frontend/src/App.tsx: one
 // building map at a time, a location the user confirmed, a destination, and a
-// route that always comes from the server's A* planner. Settings and the class
-// schedule are saved on the phone only.
+// route that always comes from the server's A* planner. Settings, the class
+// schedule and the professors' offices are saved on the phone only.
 
 import { useFocusEffect } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -9,6 +9,7 @@ import { AppState as AppLifecycle } from "react-native";
 import { createApi, defaultApiUrl, errorText, type Api } from "../lib/api";
 import { loadJson, saveJson } from "../lib/device";
 import { nodeIndex, roomTitle } from "../lib/geometry";
+import { officeRoomIndex, validProfessors, type ProfessorEntry } from "../lib/professors";
 import { classRoomIndex, validClasses, type ClassEntry } from "../lib/schedule";
 import type {
   AgentResponse,
@@ -63,6 +64,7 @@ export interface Settings {
 const DEFAULT_SETTINGS: Settings = { apiUrl: "", stepFree: false, readAloud: false, largeText: false, highContrast: false };
 const SETTINGS_KEY = "indoornav.settings.v1";
 const CLASSES_KEY = "indoornav.classes.v1";
+const PROFESSORS_KEY = "indoornav.professors.v1";
 
 function validSettings(raw: unknown): Settings {
   if (!raw || typeof raw !== "object") return DEFAULT_SETTINGS;
@@ -82,16 +84,18 @@ function useAppState() {
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [classes, setClasses] = useState<ClassEntry[]>([]);
+  const [professors, setProfessors] = useState<ProfessorEntry[]>([]);
   const [accessible, setAccessible] = useState(false); // step-free route mode
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([loadJson(SETTINGS_KEY), loadJson(CLASSES_KEY)]).then(([s, c]) => {
+    Promise.all([loadJson(SETTINGS_KEY), loadJson(CLASSES_KEY), loadJson(PROFESSORS_KEY)]).then(([s, c, p]) => {
       if (cancelled) return;
       const loaded = validSettings(s);
       setSettings(loaded);
       setAccessible(loaded.stepFree);
       setClasses(validClasses(c));
+      setProfessors(validProfessors(p));
       setReady(true);
     });
     return () => {
@@ -105,6 +109,9 @@ function useAppState() {
   useEffect(() => {
     if (ready) void saveJson(CLASSES_KEY, classes);
   }, [ready, classes]);
+  useEffect(() => {
+    if (ready) void saveJson(PROFESSORS_KEY, professors);
+  }, [ready, professors]);
 
   // ----- the server and the building data (single source for maps and routing) -----
   const apiBase = settings.apiUrl.trim() || defaultApiUrl();
@@ -154,6 +161,7 @@ function useAppState() {
     [building],
   );
   const classRooms = useMemo(() => classRoomIndex(classes), [classes]);
+  const officeRooms = useMemo(() => officeRoomIndex(professors), [professors]);
 
   // ----- where you are, where you go -----
   const [campusId, setCampusId] = useState<string | null>(null);
@@ -361,6 +369,7 @@ function useAppState() {
     shownBuilding,
     agentOn: !!health?.agent.available,
     schedulePhoto: health?.schedule_photo ?? health?.agent ?? null,
+    syllabusPhoto: health?.syllabus_photo ?? health?.agent ?? null,
     campusId,
     campusSource,
     chooseCampus,
@@ -387,6 +396,9 @@ function useAppState() {
     classes,
     setClasses,
     classRooms,
+    professors,
+    setProfessors,
+    officeRooms,
     chat,
     agentBusy,
     sendToAgent,

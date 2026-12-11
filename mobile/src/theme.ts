@@ -38,6 +38,10 @@ const base = {
   violet: "#6941c6", // your classes
   violetSoft: "#f4f3ff",
   violetLine: "#d9d6fe",
+  teal: "#0f766e", // your professors' offices
+  tealInk: "#115e59",
+  tealSoft: "#f0fdfa",
+  tealLine: "#99f6e4",
 };
 
 export type Palette = typeof base;
@@ -56,6 +60,8 @@ const highContrast: Partial<Palette> = {
   amber: "#93370d",
   sky: "#065986",
   violet: "#53389e",
+  teal: "#115e59",
+  tealInk: "#134e4a",
 };
 
 export interface Theme {

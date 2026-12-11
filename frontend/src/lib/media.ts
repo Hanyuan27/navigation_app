@@ -1,3 +1,17 @@
+/** A file's bytes as base64, unchanged (a syllabus PDF). */
+export async function fileToBase64(file: File, maxBytes: number): Promise<string> {
+  if (!file.size) throw new Error("The file is empty. Choose another one.");
+  if (file.size > maxBytes) {
+    throw new Error(
+      `This file is larger than ${Math.round(maxBytes / 1_000_000)} MB. Take a screenshot of the page with your professor's office hours instead.`,
+    );
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
 // Decode with the browser's image element so camera orientation and supported
 // phone formats work even in browsers without createImageBitmap.
 export async function photoToJpegBase64(file: File, maxSide = 1568): Promise<string> {

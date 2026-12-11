@@ -6,6 +6,7 @@ import {
   edgeKey,
   floorBounds,
   labelPoint,
+  OFFICE_ROOM_COLOR,
   outlineOf,
   passageNamer,
   roomColor,
@@ -27,6 +28,7 @@ interface Props {
   startNode: string | null;
   selectedRoom: string | null;
   classRooms?: Map<string, string[]>; // rooms on the user's schedule -> their courses (highlighted)
+  officeRooms?: Map<string, string[]>; // the user's professors' offices -> their names (highlighted)
   closed: Set<string>; // edge keys the user marked closed
   onRoomClick: (roomId: string) => void;
   onToggleClosure: (pair: EdgePair) => void;
@@ -121,8 +123,9 @@ function Label({ x, y, blocks }: { x: number; y: number; blocks: Block[] }) {
 }
 
 export default function FloorPlan2D(props: Props) {
-  const { floor, nodes, route, startNode, selectedRoom, classRooms, closed, onRoomClick, onToggleClosure, inList = false } =
-    props;
+  const {
+    floor, nodes, route, startNode, selectedRoom, classRooms, officeRooms, closed, onRoomClick, onToggleClosure, inList = false,
+  } = props;
   const b = floorBounds(floor, 2);
   const width = b.maxX - b.minX;
   const height = b.maxY - b.minY;
@@ -381,14 +384,17 @@ export default function FloorPlan2D(props: Props) {
           const isGoal = route?.goal_room === room.id;
           const isSelected = selectedRoom === room.id;
           const courses = classRooms?.get(room.id);
+          const professors = officeRooms?.get(room.id);
           const outline = outlineOf(room);
           const [lx, ly] = labelPoint(outline);
           const w = runWidth(outline, lx, ly) || room.width;
           const h = runHeight(outline, lx, ly) || room.depth;
           // The door number (with the name below it), or the name of a room without a number.
-          // A room on the user's schedule shows its course instead of the name.
+          // A room on the user's schedule shows its course, and a professor's office the
+          // professor, instead of the name.
           const { main, sub: name } = roomLabel(room);
-          const sub = courses ? courses.join(" · ") : name;
+          const mine = [...(courses ?? []), ...(professors ?? [])];
+          const sub = mine.length ? mine.join(" · ") : name;
           const mainLines = room.numbered ? [main] : wrap(main, w, NAME_SIZE);
           const mainSize = fitSize(mainLines, w, sub ? h * 0.55 : h, room.numbered ? ID_SIZE : 1);
           const subLines = sub ? wrap(sub, w, NAME_SIZE) : [];
@@ -402,17 +408,31 @@ export default function FloorPlan2D(props: Props) {
           return (
             <g
               key={room.id}
-              className={`plan-room${room.open ? " open" : ""}${isGoal ? " goal" : ""}${isSelected ? " selected" : ""}${courses ? " class" : ""}`}
+              className={`plan-room${room.open ? " open" : ""}${isGoal ? " goal" : ""}${isSelected ? " selected" : ""}${courses ? " class" : professors ? " office" : ""}`}
               role="button"
               tabIndex={0}
-              aria-label={`${roomTitle(room)}, floor ${room.floor}${courses ? `, your class ${courses.join(", ")}` : ""}`}
+              aria-label={
+                `${roomTitle(room)}, floor ${room.floor}` +
+                (courses ? `, your class ${courses.join(", ")}` : "") +
+                (professors ? `, office of ${professors.join(", ")}` : "")
+              }
               onClick={() => onRoomClick(room.id)}
               onKeyDown={onActivate(() => onRoomClick(room.id))}
             >
               <polygon
                 className="shape"
                 points={points(outline)}
-                fill={isGoal ? "#fca5a5" : isSelected ? "#fde68a" : courses ? CLASS_ROOM_COLOR : roomColor(room.type)}
+                fill={
+                  isGoal
+                    ? "#fca5a5"
+                    : isSelected
+                      ? "#fde68a"
+                      : courses
+                        ? CLASS_ROOM_COLOR
+                        : professors
+                          ? OFFICE_ROOM_COLOR
+                          : roomColor(room.type)
+                }
               />
               <Label x={sx(lx)} y={sy(ly)} blocks={blocks} />
             </g>

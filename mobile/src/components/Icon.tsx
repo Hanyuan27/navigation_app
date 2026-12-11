@@ -134,6 +134,12 @@ const PATHS = {
     </>
   ),
   home: <Path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-5.5h3V20h5V9.5" />,
+  mail: (
+    <>
+      <Rect x="3" y="5" width="18" height="14" rx="2" />
+      <Path d="m3.5 7 8.5 6 8.5-6" />
+    </>
+  ),
   user: (
     <>
       <Circle cx="12" cy="8" r="4" />

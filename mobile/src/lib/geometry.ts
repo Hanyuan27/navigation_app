@@ -24,6 +24,8 @@ export const GOAL_COLOR = "#fca5a5";
 export const SELECTED_COLOR = "#fde68a";
 /** A room on the user's schedule; the destination and a selected room win over it. */
 export const CLASS_ROOM_COLOR = "#a78bfa";
+/** A professor's office; a class in the same room wins over it. */
+export const OFFICE_ROOM_COLOR = "#5eead4";
 
 export function roomColor(type: string): string {
   return ROOM_COLORS[type] ?? "#dde3ea";

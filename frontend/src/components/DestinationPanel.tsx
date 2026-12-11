@@ -7,7 +7,8 @@ import Icon from "./Icon";
 
 // Step 3: where to? Accepts a room number or a description ("restroom",
 // "tutoring"). Several equally good matches are ranked by walking time. The
-// rooms of the user's classes in this building are one tap away.
+// rooms of the user's classes and their professors' offices in this building
+// are one tap away.
 
 interface Props {
   building: Building;
@@ -18,6 +19,7 @@ interface Props {
   accessible: boolean;
   closures: EdgePair[];
   classPicks: ClassPick[]; // the user's classes in this building
+  officePicks: ClassPick[]; // the offices of the user's professors in this building
   onGoal: (ref: string | null) => void;
   onAccessible: (on: boolean) => void;
   onReopenAll: () => void;
@@ -25,7 +27,7 @@ interface Props {
 
 export interface ClassPick {
   room: string; // room id
-  label: string; // "MAT 206 · F1304"
+  label: string; // "MAT 206 · F1304", or "Dr. Ana Ruiz · F1205" for an office
 }
 
 interface Option {
@@ -36,8 +38,9 @@ interface Option {
 }
 
 export default function DestinationPanel(props: Props) {
-  const { building, buildingId, goal, goalLabel, start, accessible, closures, classPicks, onGoal, onAccessible, onReopenAll } =
-    props;
+  const {
+    building, buildingId, goal, goalLabel, start, accessible, closures, classPicks, officePicks, onGoal, onAccessible, onReopenAll,
+  } = props;
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<Option[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -180,6 +183,23 @@ export default function DestinationPanel(props: Props) {
                 onClick={() => choose(pick.room)}
               >
                 <Icon name="calendar" size={13} />
+                {pick.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!options && officePicks.length > 0 && (
+          <div className="chips class-picks" role="group" aria-label="Your professors' offices">
+            {officePicks.map((pick) => (
+              <button
+                key={`${pick.room}-${pick.label}`}
+                type="button"
+                className="chip office-chip"
+                aria-pressed={goal === pick.room}
+                onClick={() => choose(pick.room)}
+              >
+                <Icon name="user" size={13} />
                 {pick.label}
               </button>
             ))}
