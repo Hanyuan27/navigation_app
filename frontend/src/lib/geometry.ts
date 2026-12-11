@@ -56,6 +56,8 @@ export function roomColor(type: string): string {
 
 /** Fill of a room on the user's schedule (2D and 3D); the destination and a selected room win over it. */
 export const CLASS_ROOM_COLOR = "#a78bfa"; // stronger than the lab color, so the two never look alike
+/** Fill of a professor's office the user added (2D and 3D); a class room wins over it. */
+export const OFFICE_ROOM_COLOR = "#5eead4"; // far stronger than the restroom and office pastels
 
 // ----- shapes: rooms and areas are rectangles or polygons -----
 export interface Shape {

@@ -35,6 +35,8 @@ function Root() {
         <Stack.Screen name="navigate" options={{ title: "Directions" }} />
         <Stack.Screen name="class-edit" options={{ title: "Class" }} />
         <Stack.Screen name="schedule-import" options={{ title: "Import schedule" }} />
+        <Stack.Screen name="professor-edit" options={{ title: "Professor" }} />
+        <Stack.Screen name="syllabus-import" options={{ title: "Scan syllabus" }} />
       </Stack>
       {app.building ? null : <Connect />}
     </View>

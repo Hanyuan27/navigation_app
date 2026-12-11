@@ -4,9 +4,11 @@ import { useRouter } from "expo-router";
 import { Pressable, View } from "react-native";
 import Icon from "../../components/Icon";
 import NextClass from "../../components/NextClass";
+import NextOfficeHours from "../../components/NextOfficeHours";
 import { Badge, Banner, Button, Card, Chip, IconBubble, Row, SectionTitle, TabScreen, Txt } from "../../components/ui";
 import { useNow } from "../../components/useNow";
 import { capitalize, formatDuration, formatFloors, roomTitle } from "../../lib/geometry";
+import { upcomingOfficeHours } from "../../lib/professors";
 import { upcomingClass } from "../../lib/schedule";
 import { useApp, useHealthOnFocus } from "../../state/AppState";
 
@@ -20,6 +22,7 @@ export default function Home() {
 
   const { start, goal, route, rooms, nodes, campus } = app;
   const next = upcomingClass(app.classes, now);
+  const nextHours = upcomingOfficeHours(app.professors, now);
   const goalRoom = goal ? rooms.get(goal) : undefined;
   const goalNode = goal && !goalRoom ? nodes.get(goal) : undefined;
   const goalText = goalRoom
@@ -149,6 +152,7 @@ export default function Home() {
           <Button title="My classes" icon="calendar" variant="violet" small onPress={() => router.navigate("/schedule")} />
         </Card>
       )}
+      {nextHours ? <NextOfficeHours up={nextHours} now={now} /> : null}
 
       {quickPicks.length ? (
         <View style={{ gap: 10 }}>

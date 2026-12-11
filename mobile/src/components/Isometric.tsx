@@ -74,6 +74,7 @@ export interface IsometricProps {
   goal?: string | null;
   selectedRoom?: string | null;
   classRooms?: Map<string, string[]>;
+  officeRooms?: Map<string, string[]>; // room id -> your professors with an office there
   onRoomPress?: (room: Room) => void;
   extraControls?: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -88,6 +89,7 @@ export default function Isometric({
   goal,
   selectedRoom,
   classRooms,
+  officeRooms,
   onRoomPress,
   extraControls,
   style,
@@ -133,13 +135,16 @@ export default function Isometric({
   for (const layer of geo.layers) {
     for (const r of layer.rooms) {
       const courses = classRooms?.get(r.id);
-      const important = courses?.length || r.id === goal || r.id === selectedRoom;
+      const profs = officeRooms?.get(r.id);
+      const important = courses?.length || profs?.length || r.id === goal || r.id === selectedRoom;
       if (!important) continue;
       const p = mv.toScreen(r.lp[0], r.lp[1]);
       if (!mv.onScreen(p)) continue;
       const main = roomLabel(r.room).main;
       if (courses?.length) {
         pills.push(<Pill key={r.id} at={p} text={`${main} · ${courses[0]}`} bg={t.c.violet} fontSize={fs} />);
+      } else if (profs?.length && r.id !== goal) {
+        pills.push(<Pill key={r.id} at={p} text={`${main} · ${profs[0]}`} bg={t.c.teal} fontSize={fs} />);
       } else {
         pills.push(<Pill key={r.id} at={p} text={main} bg={r.id === goal ? "#b42318" : t.c.ink2} fontSize={fs} dy={r.id === goal ? -30 : 0} />);
       }
@@ -165,13 +170,15 @@ export default function Isometric({
                 ))}
                 {layer.rooms.map((r) => {
                   const isClass = !!classRooms?.has(r.id);
+                  const isOffice = !!officeRooms?.has(r.id);
+                  const ring = (isClass || isOffice) && r.id !== goal;
                   return (
                     <Path
                       key={r.id}
                       d={r.d}
-                      fill={fillFor(r.id, r.room.type, goal, selectedRoom, isClass)}
-                      stroke={isClass && r.id !== goal ? t.c.violet : "#ffffff"}
-                      strokeWidth={(isClass ? 2 : 0.8) / s}
+                      fill={fillFor(r.id, r.room.type, goal, selectedRoom, isClass, isOffice)}
+                      stroke={ring ? (isClass ? t.c.violet : t.c.teal) : "#ffffff"}
+                      strokeWidth={(isClass || isOffice ? 2 : 0.8) / s}
                     />
                   );
                 })}

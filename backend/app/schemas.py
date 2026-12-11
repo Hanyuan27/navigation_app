@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .agent import AgentReply
 from .campus import Campus
 from .schedule import RoomCheck, ScheduleImport
+from .syllabus import SyllabusImport
 from .localization.scene import SceneAddress, SceneLocation
 from .localization.signs import LocateResult
 from .localization.vision import SignReading
@@ -228,7 +229,10 @@ class RoomMatchOut(BaseModel):
 # ----- class schedule (the schedule itself stays on the user's device) -------------
 class RoomCheckRequest(BaseModel):
     rooms: list[Annotated[str, Field(max_length=80)]] = Field(
-        min_length=1, max_length=40, description="Class rooms as written", examples=[["F1304", "Fiterman Hall 1306", "S710"]]
+        min_length=1,
+        max_length=40,
+        description="Class rooms or professors' offices as written",
+        examples=[["F1304", "Fiterman Hall 1306", "S710"]],
     )
     building_hint: str | None = Field(
         default=None, max_length=20, description="Building for room numbers written without their letter"
@@ -258,6 +262,29 @@ class ScheduleClassOut(BaseModel):
 class ScheduleImportOut(BaseModel):
     classes: list[ScheduleClassOut]
     confidence: str = Field(description="high | medium | low: how well OpenAI could read the photo")
+    message: str
+
+
+# ----- syllabi: professors' offices and office hours (kept on the user's device) ------
+class OfficeHourOut(BaseModel):
+    days: list[str] = Field(description="Mon, Tue, Wed, Thu, Fri, Sat, Sun")
+    start: str = Field(description="24-hour HH:MM, or empty when not known")
+    end: str
+
+
+class InstructorOut(BaseModel):
+    name: str = Field(description="As printed; empty when the syllabus gives none")
+    email: str
+    office: RoomCheckOut
+    hours: list[OfficeHourOut]
+    hours_note: str = Field(description="Anything else about office hours: 'also by appointment', 'Thursdays on Zoom'")
+
+
+class SyllabusImportOut(BaseModel):
+    course: str
+    title: str
+    instructors: list[InstructorOut]
+    confidence: str = Field(description="high | medium | low: how well OpenAI could read the syllabus")
     message: str
 
 
@@ -303,6 +330,7 @@ class HealthOut(BaseModel):
     status: str
     agent: AgentStatus
     schedule_photo: AgentStatus
+    syllabus_photo: AgentStatus
     floors: list[int]
     rooms: int
     data_errors: int
@@ -434,6 +462,25 @@ def schedule_import_out(result: ScheduleImport) -> ScheduleImportOut:
                 course=c.course, title=c.title, days=c.days, start=c.start, end=c.end, room=room_check_out(c.room)
             )
             for c in result.classes
+        ],
+        confidence=result.confidence,
+        message=result.message,
+    )
+
+
+def syllabus_import_out(result: SyllabusImport) -> SyllabusImportOut:
+    return SyllabusImportOut(
+        course=result.course,
+        title=result.title,
+        instructors=[
+            InstructorOut(
+                name=i.name,
+                email=i.email,
+                office=room_check_out(i.office),
+                hours=[OfficeHourOut(days=h.days, start=h.start, end=h.end) for h in i.hours],
+                hours_note=i.hours_note,
+            )
+            for i in result.instructors
         ],
         confidence=result.confidence,
         message=result.message,

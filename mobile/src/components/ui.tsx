@@ -152,13 +152,14 @@ export function Card({
   style,
 }: {
   children: ReactNode;
-  tone?: "plain" | "violet" | "brand" | "soft";
+  tone?: "plain" | "violet" | "teal" | "brand" | "soft";
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useTheme();
   const colors = {
     plain: { backgroundColor: t.c.surface, borderColor: t.c.line },
     violet: { backgroundColor: t.c.violetSoft, borderColor: t.c.violetLine },
+    teal: { backgroundColor: t.c.tealSoft, borderColor: t.c.tealLine },
     brand: { backgroundColor: t.c.brand, borderColor: t.c.brand },
     soft: { backgroundColor: t.c.brandSoft, borderColor: t.c.brandSoft },
   }[tone];
@@ -181,7 +182,7 @@ export function SectionTitle({ children, right }: { children: string; right?: Re
   );
 }
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "violet";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "violet" | "teal";
 
 export function Button({
   title,
@@ -215,6 +216,7 @@ export function Button({
     ghost: { bg: "transparent", fg: t.c.brand, border: "transparent" },
     danger: { bg: t.c.surface, fg: t.c.redInk, border: t.c.redLine },
     violet: { bg: t.c.violet, fg: "#ffffff", border: t.c.violet },
+    teal: { bg: t.c.teal, fg: "#ffffff", border: t.c.teal },
   }[variant];
   const off = !!disabled || !!busy;
   return (
@@ -305,18 +307,22 @@ export function Chip({
   selected?: boolean;
   onPress?: () => void;
   icon?: IconName;
-  tone?: "brand" | "violet";
+  tone?: "brand" | "violet" | "teal";
   accessibilityLabel?: string;
 }) {
   const t = useTheme();
   const on =
     tone === "violet"
       ? { bg: t.c.violet, fg: "#ffffff", border: t.c.violet }
-      : { bg: t.c.brand, fg: t.c.onBrand, border: t.c.brand };
+      : tone === "teal"
+        ? { bg: t.c.teal, fg: "#ffffff", border: t.c.teal }
+        : { bg: t.c.brand, fg: t.c.onBrand, border: t.c.brand };
   const off =
     tone === "violet"
       ? { bg: t.c.violetSoft, fg: t.c.violet, border: t.c.violetLine }
-      : { bg: t.c.surface, fg: t.c.ink2, border: t.c.lineStrong };
+      : tone === "teal"
+        ? { bg: t.c.tealSoft, fg: t.c.tealInk, border: t.c.tealLine }
+        : { bg: t.c.surface, fg: t.c.ink2, border: t.c.lineStrong };
   const c = selected ? on : off;
   return (
     <Pressable
@@ -346,7 +352,7 @@ export function Chip({
   );
 }
 
-export type Tone = "info" | "warn" | "error" | "success" | "violet";
+export type Tone = "info" | "warn" | "error" | "success" | "violet" | "teal";
 
 export function Banner({
   tone = "info",
@@ -368,6 +374,7 @@ export function Banner({
     error: [t.c.redSoft, t.c.redLine, t.c.redInk, "alert"],
     success: [t.c.greenSoft, t.c.greenLine, t.c.greenInk, "check"],
     violet: [t.c.violetSoft, t.c.violetLine, t.c.violet, "calendar"],
+    teal: [t.c.tealSoft, t.c.tealLine, t.c.tealInk, "user"],
   }[tone] as [string, string, string, IconName];
   return (
     <View
@@ -441,11 +448,12 @@ export function TextField({
   );
 }
 
-export function IconBubble({ name, tone = "brand", size = 40 }: { name: IconName; tone?: "brand" | "violet" | "green" | "red"; size?: number }) {
+export function IconBubble({ name, tone = "brand", size = 40 }: { name: IconName; tone?: "brand" | "violet" | "teal" | "green" | "red"; size?: number }) {
   const t = useTheme();
   const [bg, fg] = {
     brand: [t.c.brandSoft, t.c.brand],
     violet: [t.c.violetSoft, t.c.violet],
+    teal: [t.c.tealSoft, t.c.tealInk],
     green: [t.c.greenSoft, t.c.greenInk],
     red: [t.c.redSoft, t.c.redInk],
   }[tone];
@@ -549,7 +557,7 @@ export function ListRow({
   accessibilityLabel,
 }: {
   icon?: IconName;
-  tone?: "brand" | "violet" | "green" | "red";
+  tone?: "brand" | "violet" | "teal" | "green" | "red";
   title: string;
   subtitle?: string | null;
   right?: ReactNode;
@@ -590,11 +598,12 @@ export function Divider() {
   return <View style={{ height: 1, backgroundColor: t.c.line }} />;
 }
 
-export function Badge({ label, tone = "brand", icon }: { label: string; tone?: "brand" | "violet" | "green" | "amber" | "muted"; icon?: IconName }) {
+export function Badge({ label, tone = "brand", icon }: { label: string; tone?: "brand" | "violet" | "teal" | "green" | "amber" | "muted"; icon?: IconName }) {
   const t = useTheme();
   const [bg, fg] = {
     brand: [t.c.brandSoft, t.c.brand],
     violet: [t.c.violetSoft, t.c.violet],
+    teal: [t.c.tealSoft, t.c.tealInk],
     green: [t.c.greenSoft, t.c.greenInk],
     amber: [t.c.amberSoft, t.c.amber],
     muted: [t.c.surface2, t.c.ink2],

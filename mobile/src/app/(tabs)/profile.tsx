@@ -44,6 +44,14 @@ export default function Profile() {
       () => app.setClasses([]),
       true,
     );
+  const removeProfessors = () =>
+    confirmAction(
+      "Remove all professors?",
+      `All ${app.professors.length} professors and their office hours are removed from this phone. This cannot be undone.`,
+      "Remove all",
+      () => app.setProfessors([]),
+      true,
+    );
 
   return (
     <TabScreen kicker="Settings" title="Profile">
@@ -107,15 +115,17 @@ export default function Profile() {
 
       <Card style={{ gap: 2 }}>
         <SectionTitle>Privacy</SectionTitle>
-        <ListRow icon="shield" title="Your schedule stays on this phone" subtitle="The server only checks room numbers and stores nothing." />
+        <ListRow icon="shield" title="Your schedule stays on this phone" subtitle="Classes and professors are saved here. The server only checks room numbers and stores nothing." />
         <ListRow icon="locate" title="Location only picks the building" subtitle="Coordinates never leave the phone. Your floor comes from a room number you confirm." />
-        <ListRow icon="camera" title="Photos are read by OpenAI" subtitle="Door-sign and schedule photos go to the IndoorNav server, which asks OpenAI to read them. You check every result." />
+        <ListRow icon="camera" title="Photos are read by OpenAI" subtitle="Door-sign, schedule and syllabus photos go to the IndoorNav server, which asks OpenAI to read them. You check every result." />
       </Card>
 
       <Card>
         <SectionTitle>Your data</SectionTitle>
         <Txt size={14} color={c.ink2}>{`${app.classes.length} class${app.classes.length === 1 ? "" : "es"} saved on this phone.`}</Txt>
         <Button title="Remove all classes" icon="trash" variant="danger" disabled={!app.classes.length} onPress={removeAll} />
+        <Txt size={14} color={c.ink2}>{`${app.professors.length} professor${app.professors.length === 1 ? "" : "s"} saved on this phone.`}</Txt>
+        <Button title="Remove all professors" icon="trash" variant="danger" disabled={!app.professors.length} onPress={removeProfessors} />
       </Card>
 
       <View style={{ gap: 4 }}>

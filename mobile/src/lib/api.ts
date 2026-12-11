@@ -14,6 +14,7 @@ import type {
   RoutePlan,
   RouteRequest,
   ScheduleImport,
+  SyllabusImport,
 } from "./types";
 
 /**
@@ -106,6 +107,9 @@ export function createApi(base: string) {
       post<RoomCheck[]>("/schedule/rooms", { rooms, building_hint: buildingHint }),
     readSchedule: (imageBase64: string, mediaType: string) =>
       post<ScheduleImport>("/schedule/image", { image_base64: imageBase64, media_type: mediaType }, 90_000),
+    // Syllabus photo -> professors, their offices (checked like class rooms) and office hours.
+    readSyllabus: (imageBase64: string, mediaType: string) =>
+      post<SyllabusImport>("/syllabus/image", { image_base64: imageBase64, media_type: mediaType }, 120_000),
   };
 }
 

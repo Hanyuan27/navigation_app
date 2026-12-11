@@ -155,9 +155,9 @@ def _examples(campus: Campus) -> str:
 
 
 def check_room(graph: Graph, campus: Campus, text: str, building_hint: str | None = None) -> RoomCheck:
-    """Match the room of a class to the map. The room number decides the building and floor;
-    building_hint (or a building named in the text) only completes a number written without
-    its letter ('1304' in Fiterman Hall -> F1304)."""
+    """Match the room of a class, or a professor's office, to the map. The room number decides
+    the building and floor; building_hint (or a building named in the text) only completes a
+    number written without its letter ('1304' in Fiterman Hall -> F1304)."""
     query = " ".join((text or "").split())
     if query.lower().strip(" .") in _NO_ROOM:
         return RoomCheck("empty", query, "No room (online, TBA or not given), so there is nothing to show on the map.")
@@ -183,7 +183,7 @@ def check_room(graph: Graph, campus: Campus, text: str, building_hint: str | Non
         return RoomCheck(
             "ambiguous",
             query,
-            f"Several rooms match: {names}. Pick the one on your schedule.",
+            f"Several rooms match: {names}. Pick the right one.",
             token,
             building=result.building,
             floor=result.floor,
@@ -217,7 +217,7 @@ def check_room(graph: Graph, campus: Campus, text: str, building_hint: str | Non
     if _NUMBER.search(query):
         return RoomCheck("invalid", query, f"Add the building letter to the room number, e.g. {_examples(campus)}.")
     return RoomCheck(
-        "invalid", query, f"No room number found in '{query}'. Write it as on your schedule, e.g. {_examples(campus)}."
+        "invalid", query, f"No room number found in '{query}'. Write it as printed, e.g. {_examples(campus)}."
     )
 
 

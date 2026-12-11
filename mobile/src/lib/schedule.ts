@@ -3,7 +3,7 @@
 // stores the schedule on the phone (AsyncStorage, see state/AppState.tsx).
 // The server only checks rooms and reads schedule photos, and keeps nothing.
 
-import type { Room, RoomCheck, RoomCheckStatus, Weekday } from "./types";
+import type { Campus, Room, RoomCheck, RoomCheckStatus, Weekday } from "./types";
 
 export const WEEKDAYS: Weekday[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const DAY_NAMES: Record<Weekday, string> = {
@@ -136,6 +136,20 @@ export function roomText(entry: Pick<ClassEntry, "room" | "number" | "roomText">
   return entry.roomText || "No room";
 }
 
+/** Where a class room or an office is, without its number: "floor 13 · Fiterman Hall", "floor 7 · Main Building · not on the map yet". */
+export function whereText(entry: ClassPlace, campus: Campus): string {
+  if (entry.status === "empty") return "no room on the map";
+  const building = campus.buildings.find((b) => b.id === entry.building)?.name ?? (entry.building ? `Building ${entry.building}` : "");
+  const parts = [entry.floor !== null ? `floor ${entry.floor}` : "", building].filter(Boolean);
+  return parts.join(" · ") + (entry.status === "unmapped" ? " · not on the map yet" : "");
+}
+
+/** "F1304 · floor 13 · Fiterman Hall", "Online · no room on the map". */
+export function placeText(entry: ClassPlace, rooms: Map<string, Room>, campus: Campus): string {
+  if (entry.status === "empty" && !entry.roomText) return "No room";
+  return `${roomText(entry, rooms)} · ${whereText(entry, campus)}`;
+}
+
 /** Each day's classes in time order; classes without days come last under null. */
 export function byDay(list: ClassEntry[]): [Weekday | null, ClassEntry[]][] {
   const byStart = (a: ClassEntry, b: ClassEntry) =>
@@ -147,36 +161,51 @@ export function byDay(list: ClassEntry[]): [Weekday | null, ClassEntry[]][] {
   return groups.filter(([, items]) => items.length > 0);
 }
 
-export interface Upcoming {
-  entry: ClassEntry;
+/** Something that happens every week: a class meeting, or a professor's office hours. */
+export interface TimeSlot {
+  days: Weekday[];
+  start: string; // "HH:MM", 24-hour; "" when not known
+  end: string;
+}
+
+export interface NextTime {
   start: Date;
   end: Date;
   inProgress: boolean;
+}
+
+/** When a weekly slot happens next (now, if it is on), within a week; null without days or a start time. */
+export function nextTime(slot: TimeSlot, now = new Date()): NextTime | null {
+  const from = minutesOf(slot.start);
+  if (from === null || slot.days.length === 0) return null;
+  const endMin = minutesOf(slot.end);
+  const to = endMin !== null && endMin > from ? endMin : from + DEFAULT_LENGTH_MIN;
+  for (let d = 0; d <= 7; d++) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
+    if (!slot.days.includes(WEEKDAYS[(day.getDay() + 6) % 7])) continue;
+    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, from);
+    const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, to);
+    if (end > now) return { start, end, inProgress: start <= now };
+  }
+  return null;
+}
+
+export interface Upcoming extends NextTime {
+  entry: ClassEntry;
 }
 
 /** The class happening now, else the next one within a week. */
 export function upcomingClass(list: ClassEntry[], now = new Date()): Upcoming | null {
   let best: Upcoming | null = null;
   for (const entry of list) {
-    const from = minutesOf(entry.start);
-    if (from === null || entry.days.length === 0) continue;
-    const endMin = minutesOf(entry.end);
-    const to = endMin !== null && endMin > from ? endMin : from + DEFAULT_LENGTH_MIN;
-    for (let d = 0; d <= 7; d++) {
-      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
-      if (!entry.days.includes(WEEKDAYS[(day.getDay() + 6) % 7])) continue;
-      const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, from);
-      const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, to);
-      if (end <= now) continue;
-      if (!best || start < best.start) best = { entry, start, end, inProgress: start <= now };
-      break;
-    }
+    const next = nextTime(entry, now);
+    if (next && (!best || next.start < best.start)) best = { entry, ...next };
   }
   return best;
 }
 
 /** "Now, until 11:15 AM", "Today 10:00 AM · in 25 min", "Tomorrow 9:00 AM", "Wednesday 2:00 PM". */
-export function whenText(up: Upcoming, now = new Date()): string {
+export function whenText(up: NextTime, now = new Date()): string {
   const clock = (d: Date) => formatClock(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
   if (up.inProgress) return `Now, until ${clock(up.end)}`;
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();

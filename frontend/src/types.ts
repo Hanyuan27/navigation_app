@@ -221,6 +221,29 @@ export interface ScheduleImport {
   message: string;
 }
 
+// ----- syllabi: professors' offices and office hours (saved on the device) -----
+export interface OfficeHourReading {
+  days: Weekday[];
+  start: string; // 24-hour HH:MM, or "" when not known
+  end: string;
+}
+
+export interface InstructorReading {
+  name: string; // as printed; "" when the syllabus gives none
+  email: string;
+  office: RoomCheck;
+  hours: OfficeHourReading[];
+  hours_note: string; // anything else about office hours: "also by appointment", "Thursdays on Zoom"
+}
+
+export interface SyllabusImport {
+  course: string;
+  title: string;
+  instructors: InstructorReading[];
+  confidence: string; // high | medium | low
+  message: string;
+}
+
 // ----- agent -----
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -257,6 +280,7 @@ export interface Health {
   status: string;
   agent: { available: boolean; model: string | null; reason: string | null };
   schedule_photo?: Health["agent"];
+  syllabus_photo?: Health["agent"];
   floors: number[];
   rooms: number;
   data_errors: number;

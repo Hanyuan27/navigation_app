@@ -35,6 +35,10 @@
   --sky-line: #b9e6fe;
   --violet: #6941c6;
   --violet-soft: #f4f3ff;
+  --teal: #0f766e; /* professors' offices */
+  --teal-ink: #115e59;
+  --teal-soft: #f0fdfa;
+  --teal-line: #99f6e4;
 
   --radius-sm: 9px;
   --radius: 12px;
@@ -1203,6 +1207,148 @@ button.class-main:hover {
   color: #fff;
 }
 
+/* ---------- professors & office hours ---------- */
+.professors .step-badge {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+.professors .day-toggle:hover {
+  border-color: var(--teal);
+}
+.professors .day-toggle[aria-pressed="true"] {
+  border-color: var(--teal);
+  background: var(--teal);
+}
+.professors .review-check input {
+  accent-color: var(--teal);
+}
+.next-office {
+  border-color: var(--teal-line);
+  background: var(--teal-soft);
+}
+.next-office .next-when {
+  color: var(--teal);
+}
+.prof-list {
+  gap: 6px;
+}
+.prof-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.prof-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-align: left;
+}
+button.prof-main:hover {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+}
+.prof-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.prof-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+  color: var(--ink-2);
+}
+.prof-hours > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.prof-hours > span.bad {
+  color: var(--red-ink);
+}
+.prof-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.prof-extra a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.room-chip.office.mapped {
+  background: var(--teal);
+  color: #fff;
+}
+.room-line.office.mapped {
+  color: var(--teal);
+}
+.review-course {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.slot-times {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.add-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+.office-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: var(--teal-line);
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-weight: 600;
+}
+.office-chip:hover:not(:disabled),
+.office-chip[aria-pressed="true"] {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+
 /* ---------- route ---------- */
 .route-panel {
   display: flex;
@@ -1641,6 +1787,13 @@ button.class-main:hover {
   background: #a78bfa; /* CLASS_ROOM_COLOR in geometry.ts */
   box-shadow: inset 0 0 0 2px var(--violet);
 }
+.legend-dot.office {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: #5eead4; /* OFFICE_ROOM_COLOR in geometry.ts */
+  box-shadow: inset 0 0 0 2px var(--teal);
+}
 .legend-line {
   width: 18px;
   height: 3px;
@@ -1707,6 +1860,20 @@ button.class-main:hover {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--violet);
+}
+.popover-office {
+  display: flex;
+  align-items: flex-start;
+  color: var(--teal);
+}
+.popover-office .icon {
+  margin-top: 2px;
+  flex: none;
+}
+.popover-hours {
+  display: block;
+  font-weight: 500;
+  color: var(--ink-2);
 }
 .popover-meta {
   font-size: 0.8rem;
@@ -1790,6 +1957,14 @@ button.class-main:hover {
 }
 .plan-room.class .plan-room-name {
   fill: #53389e;
+  font-weight: 700;
+}
+.plan-room.office:not(.goal) .shape {
+  stroke: var(--teal);
+  stroke-width: 2.5px;
+}
+.plan-room.office .plan-room-name {
+  fill: var(--teal-ink);
   font-weight: 700;
 }
 .plan-room-id {
@@ -1932,6 +2107,14 @@ button.class-main:hover {
 }
 .scene-label.class span {
   color: #53389e;
+  font-weight: 700;
+}
+.scene-label.office {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+}
+.scene-label.office span {
+  color: var(--teal-ink);
   font-weight: 700;
 }
 .scene-label.cab {

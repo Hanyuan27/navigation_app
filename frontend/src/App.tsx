@@ -12,6 +12,7 @@ import {
 } from "./appTypes";
 import { prefersReducedMotion } from "./lib/a11y";
 import { edgeKey, nodeIndex, roomTitle } from "./lib/geometry";
+import { loadProfessors, officeRoomIndex, professorName, saveProfessors, slotText, type ProfessorEntry } from "./lib/professors";
 import { classRoomIndex, courseName, loadClasses, roomText, saveClasses, type ClassEntry } from "./lib/schedule";
 import { useMediaQuery } from "./lib/useMediaQuery";
 import AgentChat from "./components/AgentChat";
@@ -20,6 +21,7 @@ import DestinationPanel from "./components/DestinationPanel";
 import FloorPlan2D from "./components/FloorPlan2D";
 import Icon from "./components/Icon";
 import LocationPanel from "./components/LocationPanel";
+import ProfessorsPanel from "./components/ProfessorsPanel";
 import RoutePanel from "./components/RoutePanel";
 import SchedulePanel from "./components/SchedulePanel";
 
@@ -93,9 +95,11 @@ export default function App() {
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [agentBusy, setAgentBusy] = useState(false);
-  // The user's classes, each bound to its room; saved in this browser only.
+  // The user's classes, each bound to its room, and professors, each bound to their
+  // office; both saved in this browser only.
   const [classes, setClasses] = useState<ClassEntry[]>(loadClasses);
-  // A floor the schedule asked to show (Show on map).
+  const [professors, setProfessors] = useState<ProfessorEntry[]>(loadProfessors);
+  // A floor the schedule or the professors list asked to show (Show on map).
   const [reveal, setReveal] = useState<{ building: string; floor: number } | null>(null);
   // Wide screens show the route beside the map; narrower ones in the side panel.
   const wide = useMediaQuery("(min-width: 1280px)");
@@ -115,7 +119,7 @@ export default function App() {
     if (view === "2d" && start) scrollToPlan(start.building, start.floor);
   }, [view, start, floorFilter, campusId, scrollToPlan]);
 
-  // ...or to the floor of a class room the schedule asked to show.
+  // ...or to the floor of a class room or an office the user asked to show.
   useEffect(() => {
     if (view !== "2d" || !reveal) return;
     scrollToPlan(reveal.building, reveal.floor);
@@ -123,7 +127,9 @@ export default function App() {
   }, [view, reveal, scrollToPlan]);
 
   useEffect(() => saveClasses(classes), [classes]);
+  useEffect(() => saveProfessors(professors), [professors]);
   const classRooms = useMemo(() => classRoomIndex(classes), [classes]);
+  const officeRooms = useMemo(() => officeRoomIndex(professors), [professors]);
 
   // ----- load the building (the single source for 3D, 2D and routing) -----
   useEffect(() => {
@@ -297,11 +303,13 @@ export default function App() {
       : goal;
   const selected = selectedRoom ? rooms.get(selectedRoom) : undefined;
   const selectedCourses = selected ? classRooms.get(selected.id) : undefined;
+  const selectedOffices = selected ? professors.filter((p) => p.room === selected.id) : [];
   const shownFloors = buildingFloors
     .filter((f) => floorShown === "all" || f.floor === floorShown)
     .sort((a, b) => b.floor - a.floor);
   const inShownBuilding = (roomId: string) => rooms.get(roomId)?.building === shownBuilding;
   const classesHere = [...classRooms.keys()].some(inShownBuilding);
+  const officesHere = [...officeRooms.keys()].some(inShownBuilding);
   // Step 3 quick picks: the user's classes in the building on the map, each room once per course.
   const classPicks = [
     ...new Map(
@@ -313,10 +321,21 @@ export default function App() {
         }),
     ).values(),
   ];
+  // ...and the offices of the user's professors there.
+  const officePicks = [
+    ...new Map(
+      professors
+        .filter((p) => p.room && inShownBuilding(p.room))
+        .map((p) => {
+          const label = `${professorName(p)} · ${roomText(p, rooms)}`;
+          return [`${p.room}|${label}`, { room: p.room!, label }] as const;
+        }),
+    ).values(),
+  ];
 
-  // My classes -> Directions: the class room becomes the destination. Without a confirmed
-  // location yet, step 2 asks for the nearest room number.
-  const goToClass = (roomId: string) => {
+  // My classes or a professor -> Directions: the room becomes the destination. Without a
+  // confirmed location yet, step 2 asks for the nearest room number.
+  const goToRoom = (roomId: string) => {
     const room = rooms.get(roomId);
     if (!room) return;
     if (!campusId) chooseCampus(room.building, "room");
@@ -328,9 +347,9 @@ export default function App() {
     }
   };
 
-  // My classes -> Show on map. The map shows one building; it switches only when that
-  // loses nothing (no confirmed location in the other building). Returns a note otherwise.
-  const showClassRoom = (roomId: string): string | null => {
+  // My classes or a professor -> Show on map. The map shows one building; it switches only
+  // when that loses nothing (no confirmed location in the other building). Returns a note otherwise.
+  const showRoom = (roomId: string): string | null => {
     const room = rooms.get(roomId);
     if (!room) return null;
     if (room.building !== shownBuilding) {
@@ -394,6 +413,7 @@ export default function App() {
             accessible={accessible}
             closures={closures}
             classPicks={classPicks}
+            officePicks={officePicks}
             onGoal={setGoal}
             onAccessible={setAccessible}
             onReopenAll={() => setClosures([])}
@@ -408,8 +428,18 @@ export default function App() {
             startBuilding={start?.building ?? null}
             classes={classes}
             onChange={setClasses}
-            onGo={goToClass}
-            onShow={showClassRoom}
+            onGo={goToRoom}
+            onShow={showRoom}
+          />
+
+          <ProfessorsPanel
+            campus={campus}
+            rooms={rooms}
+            health={health}
+            professors={professors}
+            onChange={setProfessors}
+            onGo={goToRoom}
+            onShow={showRoom}
           />
 
           <AgentChat health={health} messages={chat} busy={agentBusy} onSend={(t) => void sendToAgent(t)} />
@@ -512,6 +542,7 @@ export default function App() {
                         visibleFloor={floorShown}
                         selectedRoom={selectedRoom}
                         classRooms={classRooms}
+                        officeRooms={officeRooms}
                         onRoomClick={setSelectedRoom}
                         active={view === "3d"}
                       />
@@ -548,6 +579,7 @@ export default function App() {
                         startNode={start?.node ?? null}
                         selectedRoom={selectedRoom}
                         classRooms={classRooms}
+                        officeRooms={officeRooms}
                         closed={closedSet}
                         onRoomClick={setSelectedRoom}
                         onToggleClosure={toggleClosure}
@@ -573,6 +605,11 @@ export default function App() {
                     <i className="legend-dot class" /> My classes
                   </span>
                 )}
+                {officesHere && (
+                  <span>
+                    <i className="legend-dot office" /> Professors' offices
+                  </span>
+                )}
               </div>
 
               {selected && (
@@ -594,6 +631,16 @@ export default function App() {
                       <Icon name="calendar" size={14} /> Your class: {selectedCourses.join(", ")}
                     </p>
                   )}
+                  {selectedOffices.map((p) => (
+                    <p key={p.id} className="popover-class popover-office">
+                      <Icon name="user" size={14} />
+                      <span>
+                        Office of {professorName(p)}
+                        {p.course && p.name ? ` (${p.course})` : ""}
+                        {p.hours.length > 0 && <span className="popover-hours">Office hours: {p.hours.map(slotText).join("; ")}</span>}
+                      </span>
+                    </p>
+                  ))}
                   <button
                     type="button"
                     className="btn btn-primary btn-block"

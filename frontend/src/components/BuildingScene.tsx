@@ -6,6 +6,7 @@ import type { Building, Floor, MapNode, RoutePlan } from "../types";
 import {
   CLASS_ROOM_COLOR,
   DOOR_WIDTH,
+  OFFICE_ROOM_COLOR,
   WALL_HEIGHT,
   WALL_THICKNESS,
   buildWalls,
@@ -47,19 +48,22 @@ interface Props {
   visibleFloor: number | "all";
   selectedRoom: string | null;
   classRooms?: Map<string, string[]>; // rooms on the user's schedule -> their courses (highlighted)
+  officeRooms?: Map<string, string[]>; // the user's professors' offices -> their names (highlighted)
   onRoomClick: (roomId: string) => void;
   active: boolean; // false while the 2D view is shown: stop rendering
 }
 
-const NO_CLASSES = new Map<string, string[]>();
+const NO_ROOMS = new Map<string, string[]>();
 
 const LABEL_Z = [20, 0]; // keep 3D labels below the UI overlays
 const LABEL_LIFT = WALL_HEIGHT + 0.9;
 const floorKey = (f: { building: string; floor: number }) => `${f.building}-${f.floor}`;
 
 export default function BuildingScene(props: Props) {
-  const { building, visibleBuilding, route, startNode, visibleFloor, selectedRoom, classRooms = NO_CLASSES, onRoomClick, active } =
-    props;
+  const {
+    building, visibleBuilding, route, startNode, visibleFloor, selectedRoom,
+    classRooms = NO_ROOMS, officeRooms = NO_ROOMS, onRoomClick, active,
+  } = props;
   // One building at a time: each building is its own map, with its own coordinates.
   const shownFloors = useMemo(() => {
     const own = building.floors.filter((f) => f.building === visibleBuilding);
@@ -148,6 +152,7 @@ export default function BuildingScene(props: Props) {
           goalRoom={route?.goal_room ?? null}
           selectedRoom={selectedRoom}
           classRooms={classRooms}
+          officeRooms={officeRooms}
           onRoomClick={onRoomClick}
           labelScale={labelScale}
           floorTag={stacked}
@@ -244,6 +249,7 @@ interface FloorProps {
   goalRoom: string | null;
   selectedRoom: string | null;
   classRooms: Map<string, string[]>;
+  officeRooms: Map<string, string[]>;
   onRoomClick: (roomId: string) => void;
   labelScale: number;
   floorTag: boolean; // stacked floors: name each one (one floor: the map title says it)
@@ -289,6 +295,7 @@ function FloorModel(props: FloorProps) {
     goalRoom,
     selectedRoom,
     classRooms,
+    officeRooms,
     onRoomClick,
     labelScale,
     floorTag,
@@ -363,6 +370,7 @@ function FloorModel(props: FloorProps) {
         const [lx, ly] = labelPoint(outlineOf(room));
         const [cx, cy, cz] = toScene(lx, ly, level, 0.03);
         const courses = classRooms.get(room.id);
+        const professors = officeRooms.get(room.id);
         const color =
           room.id === goalRoom
             ? "#fca5a5"
@@ -370,10 +378,14 @@ function FloorModel(props: FloorProps) {
               ? "#fde68a"
               : courses
                 ? CLASS_ROOM_COLOR
-                : floor.partial && room.type === "lobby" ? "#f1e9d7" : roomColor(room.type);
-        // A room on the user's schedule shows its course instead of the name.
+                : professors
+                  ? OFFICE_ROOM_COLOR
+                  : floor.partial && room.type === "lobby" ? "#f1e9d7" : roomColor(room.type);
+        // A room on the user's schedule shows its course, and a professor's office the
+        // professor, instead of the name.
         const { main, sub: name } = roomLabel(room);
-        const sub = courses ? courses.join(" · ") : name;
+        const mine = [...(courses ?? []), ...(professors ?? [])];
+        const sub = mine.length ? mine.join(" · ") : name;
         return (
           <group key={room.id}>
             <mesh
@@ -388,11 +400,11 @@ function FloorModel(props: FloorProps) {
               onPointerOver={hover(!hidden)}
               onPointerOut={hover(false)}
             >
-              {material(color, 0.12, color === CLASS_ROOM_COLOR)}
+              {material(color, 0.12, color === CLASS_ROOM_COLOR || color === OFFICE_ROOM_COLOR)}
             </mesh>
             {label(
               [cx, cy + (floor.partial ? 0.15 : LABEL_LIFT), cz],
-              `scene-label${room.id === goalRoom ? " goal" : courses ? " class" : ""}`,
+              `scene-label${room.id === goalRoom ? " goal" : courses ? " class" : professors ? " office" : ""}`,
               <>
                 <strong>{main}</strong>
                 {sub && <span>{sub}</span>}

@@ -8,7 +8,9 @@ digits the floor), confirms it, enters a destination (e.g. F1304 or "restroom"),
 app computes a route with A* and shows it on a 3D model and 2D plans.
 Students can also save their class schedule (typed, or read from a photo):
 its classrooms are highlighted on the maps and the next class gets one-tap
-directions. A React Native phone app (`mobile/`, runs in Expo Go) uses the
+directions. Scanning a course syllabus (a photo; on the web also a PDF) adds
+the professors: their offices are marked on the maps with their office hours,
+and the next office hours get directions too. A React Native phone app (`mobile/`, runs in Expo Go) uses the
 same backend.
 
 Design doc: `docs/CUNY_IndoorNav.md`. Read it before making architectural
@@ -35,17 +37,21 @@ decisions. `README.md` covers setup, OpenAI configuration and the API.
 - **Accessibility is first-class.** Every edge carries `accessible`. The
   step-free route mode never uses stairs: A* skips non-accessible edges and
   every stairs edge, and `navigation/validation.py` checks again.
-- **No offline agent.** The assistant, door-sign photos and schedule photos
-  need OpenAI; without `OPENAI_API_KEY` they are off (the API answers 503)
-  and the UI says so. Typed room numbers, classes added by hand, routing and
-  both map views never need OpenAI and must keep working without it.
-- **The schedule stays on the device.** Classes are saved in the web app's
-  localStorage (`indoornav.classes.v1`) or the phone's AsyncStorage. The
-  server only checks rooms (`POST /api/schedule/rooms`) and reads schedule
-  photos (`POST /api/schedule/image`), and stores nothing. Rooms read from a
-  photo are checked like typed ones (`check_room` in `app/schedule.py`), and
-  the user reviews every class before it is saved. A class is saved only
-  with a checked room: on the map, on a floor not mapped yet, or none.
+- **No offline agent.** The assistant, door-sign photos, schedule photos and
+  syllabi need OpenAI; without `OPENAI_API_KEY` they are off (the API answers
+  503) and the UI says so. Typed room numbers, classes and professors added by
+  hand, routing and both map views never need OpenAI and must keep working
+  without it.
+- **The schedule stays on the device.** Classes and professors are saved in
+  the web app's localStorage (`indoornav.classes.v1`,
+  `indoornav.professors.v1`) or the phone's AsyncStorage. The server only
+  checks rooms (`POST /api/schedule/rooms`) and reads schedule photos and
+  syllabi (`POST /api/schedule/image`, `POST /api/syllabus/image`), and stores
+  nothing. Rooms and offices read from a photo are checked like typed ones
+  (`check_room` in `app/schedule.py`), and the user reviews every class and
+  professor before it is saved. A class or professor is saved only with a
+  checked room: on the map, on a floor not mapped yet, or none. A syllabus
+  gives office hours only, never class times; only syllabi accept PDFs.
 - Fiterman Hall includes the floor 1 elevator core and floors 4–6, 13 and 14.
   Floors 5 and 6 copy floor 4 with renumbered rooms. Main Building covers
   floors 4–6. The plans use an estimated scale. Keep the approximation
@@ -70,6 +76,7 @@ backend/app/
   llm.py           shared OpenAI client: Responses API, sanitized errors
   campus.py        data/campus.json loader (buildings, room prefixes, footprints)
   schedule.py      class schedules: room checks, schedule photos (OpenAI); stores nothing
+  syllabus.py      syllabus photo or PDF -> professors, offices (check_room), office hours (OpenAI)
   navigation/      graph.py (loader), astar.py, planner.py, directions.py,
                    validation.py (route checks), checks.py (floor data checks)
   localization/    signs.py (room number -> building, floor, map position;
@@ -88,20 +95,25 @@ frontend/src/
                    DestinationPanel (step 3), RoutePanel, AgentChat,
                    BuildingScene (3D), FloorPlan2D (SVG, pan/zoom; in a list
                    of floors only Ctrl/⌘ + wheel zooms), SchedulePanel (My
-                   classes: form, photo review, next class), Icon
+                   classes: form, photo review, next class), ProfessorsPanel
+                   (professors: form, syllabus review, next office hours), Icon
   lib/             campus (building from device location), geometry (outlines,
                    label points, walls, room names), schedule (classes, next
-                   class, highlighted rooms), media (photo resizing), speech,
-                   a11y, useMediaQuery
+                   class, highlighted rooms), professors (offices, office hours,
+                   marked rooms), media (photo resizing, PDFs), speech, a11y,
+                   useMediaQuery
 mobile/            Expo Go phone app (Expo SDK 58, React Native, expo-router)
-  src/app/         screens: (tabs)/ index (Home), map, schedule, assistant,
-                   profile; locate, confirm, destination, navigate,
-                   class-edit, schedule-import
+  src/app/         screens: (tabs)/ index (Home), map, schedule (classes and
+                   professors), assistant, profile; locate, confirm,
+                   destination, navigate, class-edit, schedule-import,
+                   professor-edit, syllabus-import (photos only)
   src/state/       AppState.tsx: one shared state, the rules of App.tsx
   src/components/  FloorPlan (2D, SVG), Isometric (stacked floors), mapView
-                   (pan, pinch, tap), mapParts, NextClass, Connect, Icon, ui
+                   (pan, pinch, tap), mapParts, NextClass, NextOfficeHours,
+                   OfficeHoursFields, Connect, Icon, ui
   src/lib/         api (server address, client), types / schedule / campus /
-                   geometry (mirror the web files), photo, device, time
+                   geometry / professors (mirror the web files), photo,
+                   device, time
   src/theme.ts     the web app's colour tokens, larger text, high contrast
 data/floors/       F_1, F_4, F_5, F_6, F_13, F_14 (Fiterman Hall), MAIN_4, MAIN_5, MAIN_6
                    (Main Building 4–6), traced from plan images
@@ -193,8 +205,9 @@ with a prefix of its building (`check_campus` in `navigation/checks.py`).
   agent logic changes. Run `scripts/validate_floors.py` after editing floor data.
 - Keep `frontend/src/types.ts` in sync with `backend/app/schemas.py`, and
   `mobile/src/lib/types.ts` with `frontend/src/types.ts`. The phone app's
-  `schedule.ts`, `campus.ts` and `geometry.ts` mirror the web `lib/` files of
-  the same name: change both.
+  `schedule.ts`, `campus.ts`, `geometry.ts` and `professors.ts` mirror the
+  web `lib/` files of the same name: change both. Classes are violet on the
+  maps, professors' offices teal (`CLASS_ROOM_COLOR`, `OFFICE_ROOM_COLOR`).
 - Directions are deterministic text built in `directions.py`. They must never
   show raw node ids (`test_no_raw_node_ids_in_steps`): describe places by
   rooms, stairs, elevators, or "the corridor by ...". The 2D plan's corridor
@@ -269,9 +282,11 @@ with a prefix of its building (`check_campus` in `navigation/checks.py`).
 4. AI agent + localization: building from device location, floor from typed
    or photographed room numbers (OpenAI vision), and the tool-calling agent
    done; class schedules (typed or read from a photo) bound to rooms and
-   highlighted on the maps done. Next: more floors of both buildings.
+   highlighted on the maps done; professors' offices and office hours from
+   syllabi (photo or PDF) marked on the maps done. Next: more floors of both
+   buildings.
 5. Testing: wrong door sign, wrong floor and step-free mode are covered by
    pytest. Next: field tests with students on real floors.
-6. Phone app: the Expo Go app with the web app's features and the schedule
-   done, checked in Expo web. Next: test on real phones (camera, location,
+6. Phone app: the Expo Go app with the web app's features, the schedule
+   and professors' office hours done, checked in Expo web. Next: test on real phones (camera, location,
    speech, gestures).

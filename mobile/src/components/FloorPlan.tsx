@@ -65,6 +65,7 @@ export interface FloorPlanProps {
   goal?: string | null; // destination room id (or node id)
   selectedRoom?: string | null;
   classRooms?: Map<string, string[]>;
+  officeRooms?: Map<string, string[]>; // room id -> your professors with an office there
   onRoomPress?: (room: Room) => void;
   /** Center on this room when the plan appears (remount with a new key to move again). */
   focusRoom?: string | null;
@@ -81,6 +82,7 @@ export default function FloorPlan({
   goal,
   selectedRoom,
   classRooms,
+  officeRooms,
   onRoomPress,
   focusRoom,
   controls = true,
@@ -130,8 +132,10 @@ export default function FloorPlan({
     const at = mv.toScreen(r.lp[0], -r.lp[1]);
     if (!mv.onScreen(at)) continue;
     const courses = classRooms?.get(r.id);
+    const profs = officeRooms?.get(r.id);
     const { main, sub } = roomLabel(r.room);
-    const subText = courses?.length ? courses.join(", ") : sub;
+    const marks = [...(courses ?? []), ...(profs ?? [])];
+    const subText = marks.length ? marks.join(", ") : sub;
     const widthPx = r.run * s;
     const heightPx = r.height * s;
     if (widthPx >= textWidth(main, fs) + 4 && heightPx >= fs * 1.5) {
@@ -144,12 +148,15 @@ export default function FloorPlan({
           sub={fitsSub ? subText : null}
           fontSize={fs}
           color={t.c.ink}
-          subColor={courses ? "#3b1a7a" : t.c.ink2}
+          subColor={courses ? "#3b1a7a" : profs ? "#134e4a" : t.c.ink2}
         />,
       );
     } else if (courses?.length) {
       const more = courses.length > 1 ? ` +${courses.length - 1}` : "";
       pills.push(<Pill key={r.id} at={at} text={`${courses[0]}${more}`} bg={t.c.violet} fontSize={fs} />);
+    } else if (profs?.length) {
+      const more = profs.length > 1 ? ` +${profs.length - 1}` : "";
+      pills.push(<Pill key={r.id} at={at} text={`${profs[0]}${more}`} bg={t.c.teal} fontSize={fs} />);
     } else if (r.id === goal || r.id === selectedRoom) {
       pills.push(<Pill key={r.id} at={at} text={main} bg={r.id === goal ? "#b42318" : t.c.ink2} fontSize={fs} />);
     }
@@ -166,12 +173,16 @@ export default function FloorPlan({
   }
 
   const classesHere = geo.rooms.filter((r) => classRooms?.has(r.id));
+  const officesHere = geo.rooms.filter((r) => officeRooms?.has(r.id));
   const description = [
     `${floor.building_name}, floor ${floor.floor} plan. Approximate.`,
     runs.length ? "The route is drawn in blue." : "",
     startNode ? "Green dot: you." : "",
     goalNode ? "Red pin: destination." : "",
     classesHere.length ? `Your classes here: ${classesHere.map((r) => roomTitle(r.room)).join(", ")}.` : "",
+    officesHere.length
+      ? `Your professors' offices here: ${officesHere.map((r) => `${roomTitle(r.room)} (${officeRooms?.get(r.id)?.join(", ")})`).join(", ")}.`
+      : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -187,13 +198,14 @@ export default function FloorPlan({
             ))}
             {geo.rooms.map((r) => {
               const isClass = !!classRooms?.has(r.id);
-              const ring = isClass && r.id !== goal;
+              const isOffice = !!officeRooms?.has(r.id);
+              const ring = (isClass || isOffice) && r.id !== goal;
               return (
                 <Path
                   key={r.id}
                   d={r.d}
-                  fill={fillFor(r.id, r.room.type, goal, selectedRoom, isClass)}
-                  stroke={ring ? t.c.violet : r.id === goal ? "#b42318" : "#ffffff"}
+                  fill={fillFor(r.id, r.room.type, goal, selectedRoom, isClass, isOffice)}
+                  stroke={ring ? (isClass ? t.c.violet : t.c.teal) : r.id === goal ? "#b42318" : "#ffffff"}
                   strokeWidth={(ring || r.id === goal ? 2.5 : 1.2) / s}
                 />
               );

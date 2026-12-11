@@ -20,6 +20,7 @@ from .navigation.checks import check_campus, check_graph
 from .navigation.graph import load_graph
 from .navigation.planner import RouteError, blocked_set, plan_route
 from .schedule import check_room, read_schedule
+from .syllabus import read_syllabus
 from .schemas import (
     AgentOut,
     AgentRequest,
@@ -38,6 +39,7 @@ from .schemas import (
     RoutePlanOut,
     RouteRequest,
     ScheduleImportOut,
+    SyllabusImportOut,
     agent_out,
     building_out,
     locate_out,
@@ -46,6 +48,7 @@ from .schemas import (
     room_out,
     scene_locate_out,
     schedule_import_out,
+    syllabus_import_out,
 )
 
 settings = load_settings()
@@ -81,6 +84,7 @@ def health() -> HealthOut:
         status="ok",
         agent=openai_status,
         schedule_photo=openai_status,
+        syllabus_photo=openai_status,
         floors=graph.floor_numbers(),
         rooms=len(graph.rooms),
         data_errors=sum(1 for i in data_issues if i.level == "error"),
@@ -126,6 +130,7 @@ def locate_text(req: LocateRequest) -> LocateOut:
 
 TYPE_INSTEAD = "Type the room number on the nearest door instead."
 BY_HAND_INSTEAD = "Add your classes by hand instead."
+PROFESSOR_BY_HAND = "Add your professor by hand instead."
 
 
 def _check_photo(req: PhotoRequest, instead: str = TYPE_INSTEAD) -> None:
@@ -172,8 +177,9 @@ def locate_scene_photo(req: PhotoRequest) -> SceneLocateOut:
 
 @app.post("/api/schedule/rooms", response_model=list[RoomCheckOut])
 def schedule_rooms(req: RoomCheckRequest) -> list[RoomCheckOut]:
-    """Check class rooms against the map, in order: on the map (highlight it, route to it),
-    on a floor that is not mapped yet, several matches, or not found. Nothing is stored."""
+    """Check class rooms or professors' offices against the map, in order: on the map (highlight
+    it, route to it), on a floor that is not mapped yet, several matches, or not found. Nothing
+    is stored."""
     return [room_check_out(check_room(graph, campus, text, req.building_hint)) for text in req.rooms]
 
 
@@ -188,6 +194,20 @@ def schedule_image(req: PhotoRequest) -> ScheduleImportOut:
         raise HTTPException(422, str(exc)) from None
     except LLMUnavailable as exc:
         raise HTTPException(503, f"Could not read the schedule: {exc}. {BY_HAND_INSTEAD}") from None
+
+
+@app.post("/api/syllabus/image", response_model=SyllabusImportOut)
+def syllabus_image(req: PhotoRequest) -> SyllabusImportOut:
+    """Photo, screenshot or PDF (media_type application/pdf) of a course syllabus -> OpenAI reads
+    the instructors' offices and office hours -> each office is checked against the map. The
+    user reviews the professors before adding them, and nothing is stored."""
+    _check_photo(req, PROFESSOR_BY_HAND)
+    try:
+        return syllabus_import_out(read_syllabus(llm, graph, campus, req.image_base64, req.media_type))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except LLMUnavailable as exc:
+        raise HTTPException(503, f"Could not read the syllabus: {exc}. {PROFESSOR_BY_HAND}") from None
 
 
 @app.post("/api/agent", response_model=AgentOut)

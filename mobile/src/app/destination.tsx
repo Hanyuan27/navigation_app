@@ -7,6 +7,7 @@ import { ActivityIndicator, View } from "react-native";
 import { Banner, Card, Chip, Divider, ListRow, Page, Row, SectionTitle, SwitchRow, TextField, Txt } from "../components/ui";
 import { errorText } from "../lib/api";
 import { roomTitle } from "../lib/geometry";
+import { professorName } from "../lib/professors";
 import { courseName } from "../lib/schedule";
 import type { RoomMatch } from "../lib/types";
 import { useApp } from "../state/AppState";
@@ -66,6 +67,12 @@ export default function Destination() {
     if (e.status !== "mapped" || !e.room || classPicks.some((p) => p.room === e.room)) continue;
     classPicks.push({ room: e.room, label: `${e.course || courseName(e)} · ${e.number ?? e.room}` });
   }
+  // Your professors' offices on the map, each room once.
+  const officePicks: { room: string; label: string }[] = [];
+  for (const p of app.professors) {
+    if (p.status !== "mapped" || !p.room || officePicks.some((o) => o.room === p.room)) continue;
+    officePicks.push({ room: p.room, label: `${professorName(p)} · ${p.number ?? p.room}` });
+  }
   const quickPicks = [
     ...new Set(
       app.building.floors
@@ -102,6 +109,16 @@ export default function Destination() {
               </Row>
             </View>
           ) : null}
+          {officePicks.length ? (
+            <View style={{ gap: 10 }}>
+              <SectionTitle>Your professors' offices</SectionTitle>
+              <Row wrap gap={8}>
+                {officePicks.map((p) => (
+                  <Chip key={p.room} label={p.label} icon="user" tone="teal" selected={app.goal === p.room} onPress={() => choose(p.room)} />
+                ))}
+              </Row>
+            </View>
+          ) : null}
           {quickPicks.length ? (
             <View style={{ gap: 10 }}>
               <SectionTitle>{`Places in ${app.buildingName(buildingId)}`}</SectionTitle>
@@ -127,18 +144,20 @@ export default function Destination() {
           ) : (
             (results ?? []).slice(0, 12).map((m, i) => {
               const courses = app.classRooms.get(m.room.id);
+              const profs = app.officeRooms.get(m.room.id);
               const otherBuilding = m.room.building !== buildingId;
               return (
                 <View key={m.room.id}>
                   {i > 0 ? <Divider /> : null}
                   <ListRow
-                    icon={courses ? "calendar" : m.room.type === "restroom" ? "info" : "door"}
-                    tone={courses ? "violet" : "brand"}
+                    icon={courses ? "calendar" : profs ? "user" : m.room.type === "restroom" ? "info" : "door"}
+                    tone={courses ? "violet" : profs ? "teal" : "brand"}
                     title={roomTitle(m.room)}
                     subtitle={[
                       `Floor ${m.room.floor}`,
                       otherBuilding ? app.buildingName(m.room.building) : null,
                       courses ? `Your class: ${courses.join(", ")}` : null,
+                      profs ? `Office of ${profs.join(", ")}` : null,
                     ]
                       .filter(Boolean)
                       .join(" · ")}

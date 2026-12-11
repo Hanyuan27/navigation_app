@@ -1,8 +1,8 @@
 # CUNY IndoorNav
 
-CUNY IndoorNav is an indoor wayfinding prototype for new students and campus visitors at BMCC. Pick your building, give the room number on the nearest door, choose where to go, and follow a route on 2D floor plans or an interactive 3D model. Add your class schedule to see your classrooms highlighted on the map and get directions to your next class. The web app and a phone app for Expo Go share one backend.
+CUNY IndoorNav is an indoor wayfinding prototype for new students and campus visitors at BMCC. Pick your building, give the room number on the nearest door, choose where to go, and follow a route on 2D floor plans or an interactive 3D model. Add your class schedule to see your classrooms highlighted on the map and get directions to your next class, and scan a syllabus to mark your professors' offices with their office hours. The web app and a phone app for Expo Go share one backend.
 
-[Run locally](#run-locally) · [Open on a phone](#run-the-phone-app-in-expo-go) · [Import a schedule](#5-add-your-class-schedule) · [中文设计说明](docs/CUNY_IndoorNav.md)
+[Run locally](#run-locally) · [Open on a phone](#run-the-phone-app-in-expo-go) · [Import a schedule](#5-add-your-class-schedule) · [Scan a syllabus](#6-find-your-professors-office-hours) · [中文设计说明](docs/CUNY_IndoorNav.md)
 
 ## Map coverage
 
@@ -58,6 +58,17 @@ Photos are sent through the backend to OpenAI for reading. Crop out personal inf
 
 Your classrooms are violet on the 2D plans and in 3D, and the plan names the course in the room. The next class, or the one in progress, appears with **Directions** and **Show on map**, and the destination step offers your classrooms in that building as one-tap choices. The schedule is saved in this browser only (the phone app saves it on the phone). The server checks rooms and reads photos, and stores nothing.
 
+### 6. Find your professors' office hours
+
+You can add a professor by hand without an API key. To read a syllabus, [enable photo reading](#turn-on-photos-and-the-assistant) and follow these steps.
+
+1. On the web, open **Professors & office hours**, then use **Scan syllabus**, choose a photo or a PDF with **Photo or PDF**, or paste a screenshot of the page with the office hours. In Expo Go, open **Classes → Scan syllabus**; the phone app takes photos only, so scan a PDF in the web app.
+2. Compare each professor's name, email and office hours with the syllabus, and correct them before saving. Only office hours are read: class meeting times and the classroom are left out.
+3. Check the office. It is matched like a class room: `F-1205` maps to F1205, several matches need a pick, and an office on an unmapped floor, such as S710, can still be saved. Leave the office blank when office hours are online only.
+4. Select the professors to keep and tap **Add**. A newer syllabus of the same course updates its professors instead of adding them twice.
+
+Offices are teal on the 2D plans and in 3D, and the plan names the professor in the room. The office hours on now, or the next ones, appear with **Directions** and **Show on map**. Tap an office on the map to see whose it is and when the office hours are; the destination step offers your professors' offices as one-tap choices. Like the schedule, the list stays on your device, and the server stores nothing.
+
 ## Run locally
 
 The project uses Python 3.12 and Node.js 24. From the repository root, run the following in PowerShell to build the frontend and serve the app and API together.
@@ -97,7 +108,7 @@ The app looks for the backend on port 8000 of the computer running Expo. To use 
 
 ### Turn on photos and the assistant
 
-Door-sign photos, schedule photos and the assistant use OpenAI. Copy [the example configuration](backend/.env.example) to `backend/.env`, set `OPENAI_API_KEY`, and restart the backend. Without a key they stay off and the app says so; typed room numbers, classes added by hand, routes, and both map views keep working.
+Door-sign photos, schedule photos, syllabi and the assistant use OpenAI. Copy [the example configuration](backend/.env.example) to `backend/.env`, set `OPENAI_API_KEY`, and restart the backend. Without a key they stay off and the app says so; typed room numbers, classes and professors added by hand, routes, and both map views keep working.
 
 The assistant answers requests such as "Take me to the computer lab without stairs." It only chooses which map tools to call. Every route still comes from the A* planner and is checked before it is shown.
 
@@ -107,6 +118,7 @@ The assistant answers requests such as "Take me to the computer lab without stai
 - **Location.** The browser, or the phone app, compares the device location with the building footprints to choose a building; the coordinates never reach the server. The indoor position comes only from the room number you confirm, typed or read from a door-sign photo.
 - **Routing.** FastAPI runs A* to minimize estimated travel time, counting one wait for a continuous elevator ride across multiple floors. The planner applies closures and step-free preferences, then builds turn-by-turn steps from the route. Each building is its own map, so a route never leaves the building you are in.
 - **Class schedule.** `POST /api/schedule/rooms` checks class rooms against the map with the same room-number rules as step 2, and `POST /api/schedule/image` asks OpenAI to read a schedule photo, then checks every room it read. OpenAI only reads the text, and neither endpoint stores anything: the schedule stays on your device.
+- **Professors.** `POST /api/syllabus/image` asks OpenAI to read a syllabus photo or PDF (PDFs from the web app only): each instructor's name, email, office and office hours. The server checks every office with the same rules as class rooms and stores nothing; the professors stay on your device.
 - **Phone app.** The [Expo app](mobile/) gets the same floor data from `GET /api/building` and draws the plans and stacked floors with SVG; routes come from the same A* planner.
 
 ## Verify changes
@@ -120,4 +132,4 @@ npm --prefix frontend run build
 npm --prefix mobile run typecheck
 ```
 
-The validator checks the campus map and routing graph. The tests cover room matching, step-free routes, floor alignment and schedule imports with simulated photo readings. Test real photos and phone permissions separately on your device.
+The validator checks the campus map and routing graph. The tests cover room matching, step-free routes, floor alignment, and schedule and syllabus imports with simulated readings. Test real photos and phone permissions separately on your device.

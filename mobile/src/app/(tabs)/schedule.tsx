@@ -1,13 +1,16 @@
-// My classes: the week by day, each class bound to its classroom. Mapped
-// classrooms are highlighted in violet on the map. Saved on this phone only.
+// My classes: the week by day, each class bound to its classroom, and your
+// professors with their offices and office hours. Mapped classrooms are
+// highlighted in violet on the map, offices in teal. Saved on this phone only.
 
 import { useRouter } from "expo-router";
-import { Pressable, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import Icon from "../../components/Icon";
 import NextClass from "../../components/NextClass";
-import { Banner, Button, Card, IconButton, Row, TabScreen, Txt } from "../../components/ui";
+import NextOfficeHours from "../../components/NextOfficeHours";
+import { Banner, Button, Card, IconButton, Row, SectionTitle, TabScreen, Txt } from "../../components/ui";
 import { useNow } from "../../components/useNow";
 import { notify } from "../../lib/device";
+import { professorName, slotText, upcomingOfficeHours, type ProfessorEntry } from "../../lib/professors";
 import { byDay, courseName, DAY_NAMES, roomText, timeRange, upcomingClass, type ClassEntry } from "../../lib/schedule";
 import { useApp, useHealthOnFocus } from "../../state/AppState";
 
@@ -22,6 +25,8 @@ export default function ScheduleTab() {
   const up = upcomingClass(app.classes, now);
   const groups = byDay(app.classes);
   const onMap = app.classes.filter((e) => e.status === "mapped").length;
+  const nextHours = upcomingOfficeHours(app.professors, now);
+  const officesOnMap = app.professors.filter((p) => p.status === "mapped").length;
 
   return (
     <TabScreen
@@ -66,7 +71,132 @@ export default function ScheduleTab() {
           {`${onMap} of ${app.classes.length} classes are on the indoor map. Your schedule is saved on this phone only.`}
         </Txt>
       ) : null}
+
+      <SectionTitle>Professors &amp; office hours</SectionTitle>
+      {nextHours ? <NextOfficeHours up={nextHours} now={now} /> : null}
+      <Row>
+        <Button title="Add a professor" icon="plus" variant="secondary" small flex onPress={() => router.push("/professor-edit")} />
+        <Button title="Scan syllabus" icon="camera" variant="teal" small flex onPress={() => router.push("/syllabus-import")} />
+      </Row>
+      {app.syllabusPhoto && !app.syllabusPhoto.available ? (
+        <Txt size={13} muted>
+          Reading a syllabus photo needs OpenAI on the server. You can still add your professors by hand.
+        </Txt>
+      ) : null}
+      {app.professors.length === 0 ? (
+        <Banner tone="teal" title="No professors yet">
+          Scan the syllabus page with your professor&apos;s office and office hours, or add them by hand. Their offices are
+          marked in teal on the map, with directions to the next office hours.
+        </Banner>
+      ) : (
+        <Card style={{ paddingVertical: 4, gap: 0 }}>
+          {app.professors.map((entry, i) => (
+            <ProfessorRow key={entry.id} entry={entry} divider={i > 0} />
+          ))}
+        </Card>
+      )}
+      {app.professors.length ? (
+        <Txt size={13} muted>
+          {`${officesOnMap} of ${app.professors.length} offices are on the indoor map. Saved on this phone only.`}
+        </Txt>
+      ) : null}
     </TabScreen>
+  );
+}
+
+function ProfessorRow({ entry, divider }: { entry: ProfessorEntry; divider: boolean }) {
+  const app = useApp();
+  const router = useRouter();
+  const { c } = app.theme;
+  const room = entry.room ? app.rooms.get(entry.room) : undefined;
+  const label = entry.status === "empty" && !entry.roomText ? "No office" : roomText(entry, app.rooms);
+  const hours = entry.hours.length ? entry.hours.map(slotText) : ["Office hours not set"];
+
+  const show = () => {
+    if (!room) return;
+    const note = app.showRoom(room.id);
+    if (note) notify("In the other building", note);
+    else router.navigate("/map");
+  };
+  const directions = () => {
+    if (room) router.push(app.goToRoom(room.id) === "navigate" ? "/navigate" : "/locate");
+  };
+  const write = () => {
+    Linking.openURL(`mailto:${entry.email}`).catch(() => notify("No email app", entry.email));
+  };
+
+  return (
+    <View style={{ paddingVertical: 10, gap: 4, borderTopWidth: divider ? 1 : 0, borderColor: c.line }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Pressable
+          onPress={() => router.push({ pathname: "/professor-edit", params: { id: entry.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={`${professorName(entry)}, ${entry.course ? `${entry.course}, ` : ""}office ${label}, ${hours.join("; ")}. Edit`}
+          style={({ pressed }) => ({ flex: 1, gap: 2, opacity: pressed ? 0.7 : 1 })}
+        >
+          <Txt weight="700" numberOfLines={1}>
+            {professorName(entry)}
+          </Txt>
+          {entry.course && entry.name ? (
+            <Txt size={13} muted numberOfLines={1}>
+              {entry.course}
+            </Txt>
+          ) : null}
+          {hours.map((h, i) => (
+            <Row key={i} gap={5}>
+              <Icon name="clock" size={13} color={c.muted} />
+              <Txt size={13} color={c.ink2} style={{ flex: 1 }}>
+                {h}
+              </Txt>
+            </Row>
+          ))}
+          {entry.note ? (
+            <Txt size={13} muted>
+              {entry.note}
+            </Txt>
+          ) : null}
+        </Pressable>
+        <Pressable
+          onPress={show}
+          disabled={!room}
+          accessibilityRole="button"
+          accessibilityLabel={room ? `Show office ${label} on the map` : label}
+          accessibilityState={{ disabled: !room }}
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 4,
+            minHeight: 36,
+            maxWidth: 130,
+            paddingHorizontal: 10,
+            borderRadius: 999,
+            borderWidth: 1,
+            backgroundColor: room ? c.tealSoft : c.surface2,
+            borderColor: room ? c.tealLine : c.line,
+            opacity: pressed ? 0.75 : 1,
+          })}
+        >
+          <Icon name={room ? "pin" : entry.status === "empty" ? "info" : "building"} size={14} color={room ? c.tealInk : c.muted} />
+          <Txt size={13} weight="700" color={room ? c.tealInk : c.ink2} numberOfLines={1}>
+            {label}
+          </Txt>
+        </Pressable>
+        {room ? <IconButton icon="flag" label={`Directions to ${label}`} onPress={directions} /> : null}
+      </View>
+      {entry.email ? (
+        <Pressable
+          onPress={write}
+          accessibilityRole="link"
+          accessibilityLabel={`Email ${professorName(entry)}: ${entry.email}`}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: 32, opacity: pressed ? 0.7 : 1 })}
+        >
+          <Icon name="mail" size={14} color={c.tealInk} />
+          <Txt size={13} weight="600" color={c.tealInk}>
+            {entry.email}
+          </Txt>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 

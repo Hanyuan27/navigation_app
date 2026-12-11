@@ -1,6 +1,6 @@
 # CUNY IndoorNav — 校园室内导航（设计与实现说明）
 
-> 版本 0.3.4 · 对应代码 0.3.0 · 2026-12-05
+> 版本 0.3.5 · 对应代码 0.3.0 · 2026-12-10
 >
 > 本文同时承担三件事：**为什么这样做**（设计）、**现在做到哪**（实现现状）、**怎么算通过**（验收）。
 > 标注约定：`已实现` = 仓库中可运行、有测试；`进行中` = 本轮修订要补的代码；`计划` = 路线图。
@@ -41,6 +41,7 @@
 | ④ 按步骤行进 | 2D 平面图 + 逐条文字步骤，跨层处写明设施与目标楼层（例："乘电梯到 12 层，出电梯后沿走廊前往 F1201"），可朗读 |
 | ⑤ 重算与抵达 | 封路、停梯、走错楼层时，用户重新确认位置并重算；到达门口由用户确认完成 |
 | ⑥ 课程表（可选） | 手动添加课程（课程、星期、时间、教室号），或上传课表照片/截图，由 OpenAI 读出后逐条确认再保存。教室按门牌规则与地图核对：`f-1304` 规范为 F1304；多个匹配（S531、Writing Center）让用户选；未上图楼层（S710）保留楼栋与楼层。已上图的教室在 2D/3D 中紫色高亮，下一节课可一键导航或在地图上查看，目的地步骤也列出这些教室。课程表只存在用户设备上 |
+| ⑦ 教授与 office hours（可选） | 拍摄或上传课程 syllabus（网页端还可上传 PDF），由 OpenAI 读出每位教授的姓名、邮箱、办公室和 office hours（只读 office hours，不读上课时间和教室），逐条确认后保存；也可手动添加。办公室按与教室相同的门牌规则核对：多个匹配让用户选，未上图楼层保留楼栋与楼层。已上图的办公室在 2D/3D 中以青绿色标出并写上教授姓名，点开房间可看到是谁的办公室和 office hours；当前或下一次 office hours 可一键导航，目的地步骤也列出这些办公室。同一课程的新 syllabus 会更新已有教授，不会重复添加。教授列表只存在用户设备上 |
 
 两条口径，写进产品也写进文案：
 
@@ -78,6 +79,7 @@ flowchart TD
 
 - **手机端**（`mobile/`，Expo Go 上运行的 React Native 应用）与网页共用同一后端：地图数据来自 `GET /api/building`，路线来自同一个 A\*，平面图与分层视图在设备上用 SVG 绘制。
 - **课程表只存在用户设备上**（网页 localStorage、手机 AsyncStorage）。`/api/schedule/rooms` 只按门牌规则核对教室；`/api/schedule/image` 只让 OpenAI 读出课表文字，读到的每个教室再像手动输入一样核对。两个接口都不存储任何内容，用户确认之前不保存任何课程。
+- **教授信息同样只存在用户设备上**（网页 localStorage 的 `indoornav.professors.v1`、手机 AsyncStorage）。`/api/syllabus/image` 只让 OpenAI 读出 syllabus 中的教授、办公室与 office hours（只有这个接口接受 PDF，手机端只拍照），读到的每个办公室再用 `check_room` 核对。接口不存储任何内容，用户确认之前不保存任何教授。
 
 ---
 
@@ -278,7 +280,8 @@ flowchart TD
 | 2D/3D 同源渲染、按设备位置判断楼栋 | `frontend/src/`（`lib/campus.ts`） | `npm run build` 类型检查 |
 | 多边形房间、按楼栋显示并分层堆叠的 3D 模型、可拖动缩放并自动对准路线的 2D 平面图（标出上下楼位置） | `frontend/src/components/` | `npm run build` + 浏览器检查 |
 | 课程表：手动输入或照片导入（OpenAI 读取、逐条确认），教室按门牌规则核对，在 2D/3D 中高亮，下一节课一键导航；课程表只存在设备上 | `backend/app/schedule.py`、`frontend/src/components/SchedulePanel.tsx`、`frontend/src/lib/schedule.ts` | `tests/test_schedule.py` + 浏览器检查 |
-| Expo Go 手机端（React Native）：选楼栋、门牌定位与确认、目的地、逐步导航与朗读、2D 平面图与分层视图、课程表（含照片导入）、助手、无障碍设置 | `mobile/` | `npm --prefix mobile run typecheck` + Expo Web 浏览器检查（真机待测） |
+| 教授与 office hours：扫描 syllabus（照片，网页端也支持 PDF；OpenAI 读取、逐条确认）或手动添加，办公室按门牌规则核对，在 2D/3D 中青绿色标出，下一次 office hours 一键导航；只存在设备上 | `backend/app/syllabus.py`、`frontend/src/components/ProfessorsPanel.tsx`、`frontend/src/lib/professors.ts`、`mobile/src/app/syllabus-import.tsx` | `tests/test_syllabus.py` + 浏览器检查 |
+| Expo Go 手机端（React Native）：选楼栋、门牌定位与确认、目的地、逐步导航与朗读、2D 平面图与分层视图、课程表（含照片导入）、教授与 office hours（扫描 syllabus 照片）、助手、无障碍设置 | `mobile/` | `npm --prefix mobile run typecheck` + Expo Web 浏览器检查（真机待测） |
 
 ### 8.2 本轮修订要补的（进行中）
 
@@ -356,6 +359,7 @@ flowchart TD
 
 | 版本 | 变更 |
 |---|---|
+| 0.3.5 | 教授与 office hours：扫描 syllabus（照片；网页端也可上传 PDF），由 OpenAI 读出教授、办公室与 office hours，逐条确认后保存；办公室按门牌规则核对，在 2D/3D 中青绿色标出，下一次 office hours 一键导航；新增 `/api/syllabus/image`，教授列表只存在设备上；网页端与手机端都已支持 |
 | 0.3.4 | 新增 Fiterman Hall 4 层（15 间房：401–412、男女卫生间、West & North Lounge），按电梯核心平面图为 12 部电梯编号（高区 7–12、低区 1–6），4 层经高区电梯连到 13 层；房间与区域可标 `open`（无墙：休息区、电梯厅）；3D 压缩未描绘楼层造成的层间空隙 |
 | 0.3.3 | 课程表：手动输入或拍照导入（OpenAI 读取、逐条确认），教室与地图绑定并在 2D/3D 高亮；新增 `/api/schedule/rooms`、`/api/schedule/image`，课程表只存在设备上；新增 Expo Go 手机端（React Native，同一后端） |
 | 0.3.2 | 新增 Fiterman Hall 14 层与 Main Building 4、6 层（共五层 161 间房）及跨层楼梯、电梯、扶梯；3D 分层堆叠，2D 标出上下楼位置；房间搜索优先用户所在楼层；换楼栋时清空旧楼的位置、目的地与路线 |

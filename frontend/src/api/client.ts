@@ -10,6 +10,7 @@ import type {
   RoutePlan,
   RouteRequest,
   ScheduleImport,
+  SyllabusImport,
 } from "../types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -58,4 +59,7 @@ export const api = {
     post<RoomCheck[]>("/schedule/rooms", { rooms, building_hint: buildingHint }),
   readSchedule: (imageBase64: string, mediaType: string) =>
     post<ScheduleImport>("/schedule/image", { image_base64: imageBase64, media_type: mediaType }),
+  // A syllabus photo, or its PDF (mediaType "application/pdf"); offices are checked like class rooms.
+  readSyllabus: (dataBase64: string, mediaType: string) =>
+    post<SyllabusImport>("/syllabus/image", { image_base64: dataBase64, media_type: mediaType }),
 };
